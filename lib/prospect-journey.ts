@@ -4,8 +4,8 @@
  * (no separate journey table): `createdAt` = enrollment (day 0), and
  * `lastSentKey` / `lastSentAt` track progress.
  *
- * Day 0 is the instant transactional welcome sent by /api/newsletter, so this
- * drip starts at day 2 with the "proof" email — no second welcome.
+ * Day 0 is the instant welcome sent by /api/newsletter (signupWelcome), so this
+ * drip starts at day 2 and runs to day 28: days 2, 5, 9, 14, 21, 28.
  *
  *   tickProspects()          — cron handler. Sends each subscriber their next
  *                              due email and advances the pointer.
@@ -16,17 +16,8 @@ import 'server-only';
 import crypto from 'crypto';
 import { prisma } from './db';
 import { sendEmail } from './email';
-import {
-  renderProspectProof,
-  renderProspectTelegram,
-  renderProspectSourcing,
-  renderProspectVetting,
-  renderProspectShipping,
-  renderProspectReengage,
-  renderProspectSocialProof,
-  renderProspectLastCall,
-  type ProspectEmailData,
-} from './prospect-emails';
+import { signupPricing, signupWhatArrives, signupMostOrdered, signupLastNote, nurtureReliable, nurturePick, type LineupProduct, type TrackRecord } from './lifecycle-emails';
+import { topProducts } from './top-products';
 
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://meritsciences.com').replace(/\/$/, '');
 import { WELCOME_CODE as CODE } from './welcome-offer';
@@ -34,22 +25,73 @@ import { WELCOME_CODE as CODE } from './welcome-offer';
 const UNSUB_SECRET = process.env.UNSUB_SECRET || process.env.CRON_SECRET || 'merit-unsub-fallback';
 
 type Rendered = { subject: string; html: string; text: string };
-type Step = { key: string; day: number; render: (d: ProspectEmailData) => Rendered };
+type ProspectEmailData = { code: string; unsubscribeUrl: string };
+/** Loaded once per run and shared by every send. */
+type Shared = { products: LineupProduct[]; record: TrackRecord };
+type Step = { key: string; day: number; render: (d: ProspectEmailData, shared: Shared, email: string) => Rendered };
 
-// The 8-email drip. `day` = days after the drip timer (dripStartedAt) that the
-// email becomes due — at most one a day, spread across ~3.5 weeks. The instant
-// transactional welcome covers the literal day-0 hello; this funnel earns the sale.
+// The series after the instant welcome (sent by /api/newsletter at signup).
+// `day` = days after the drip timer (dripStartedAt). It ends at day 28: of
+// subscribers who buy, 93% do it within 30 days of signing up (Merit data,
+// 2026-11-29), so later emails reach almost nobody who is still deciding.
 const SEQUENCE: Step[] = [
-  { key: 'prospect-proof', day: 0, render: renderProspectProof },
-  { key: 'prospect-telegram', day: 2, render: renderProspectTelegram },
-  { key: 'prospect-sourcing', day: 4, render: renderProspectSourcing },
-  { key: 'prospect-vetting', day: 7, render: renderProspectVetting },
-  { key: 'prospect-shipping', day: 10, render: renderProspectShipping },
-  { key: 'prospect-reengage', day: 14, render: renderProspectReengage },
-  { key: 'prospect-socialproof', day: 18, render: renderProspectSocialProof },
-  { key: 'prospect-lastcall', day: 24, render: renderProspectLastCall },
+  { key: 'signup-pricing', day: 2, render: (d, sh) => signupPricing({ ...d, product: sh.products[0] ?? null }) },
+  { key: 'signup-arrives', day: 5, render: (d) => signupWhatArrives(d) },
+  { key: 'signup-favorites', day: 9, render: (d, sh) => signupMostOrdered({ ...d, products: sh.products }) },
+  { key: 'signup-holding', day: 14, render: (d) => signupLastNote(d) },
+  { key: 'nurture-reliable', day: 21, render: (d, sh) => nurtureReliable({ ...d, record: sh.record }) },
+  { key: 'nurture-pick', day: 28, render: (d, _sh, email) => nurturePick({ ...d, lanes: interestLanes(email) }) },
 ];
 const LAST_KEY = SEQUENCE[SEQUENCE.length - 1].key;
+// Keys from the series this one replaced. Anyone who was sent any of it is
+// treated as finished, so nobody is walked through a second series.
+const RETIRED_KEYS = [
+  'prospect-proof', 'prospect-telegram', 'prospect-sourcing', 'prospect-vetting',
+  'prospect-shipping', 'prospect-reengage', 'prospect-socialproof', 'prospect-lastcall',
+];
+
+// The research areas a subscriber can pick. Each tap enrolls them in that
+// area's existing series (/enroll). Labels are research-framed, never outcomes.
+const LANES: { key: string; label: string; sub: string }[] = [
+  { key: 'cat-incretin', label: 'Weight and GLP-1s', sub: 'RT3, TZ2 and the rest of the class' },
+  { key: 'cat-cellular', label: 'NAD+ and longevity', sub: 'Cellular-energy pathways' },
+  { key: 'cat-gh-axis', label: 'Growth-hormone axis', sub: 'Secretagogues and IGF-1' },
+  { key: 'cat-repair', label: 'Tissue repair', sub: 'BPC-157, GHK-Cu and blends' },
+  { key: 'cat-neuro', label: 'Neuropeptides', sub: 'Selank and Semax' },
+];
+function interestLanes(email: string): { label: string; sub: string; href: string }[] {
+  const t = unsubToken(email);
+  const e = encodeURIComponent(email);
+  return LANES.map((l) => ({ label: l.label, sub: l.sub, href: `${SITE_URL}/enroll?seq=${l.key}&e=${e}&t=${t}` }));
+}
+
+/** What Merit has actually done, counted from its own orders, so the reliability email never overstates. */
+async function trackRecord(): Promise<TrackRecord> {
+  try {
+    const since = new Date(Date.now() - 90 * 24 * 3600 * 1000);
+    const [shipped, recent, buyers] = await Promise.all([
+      prisma.order.count({ where: { shippedAt: { not: null } } }),
+      prisma.order.findMany({ where: { shippedAt: { not: null }, paidAt: { gte: since } }, select: { paidAt: true, shippedAt: true } }),
+      prisma.order.groupBy({ by: ['customerId'], where: { status: { in: ['PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED'] } }, _count: { _all: true } }),
+    ]);
+    const fast = recent.filter((o) => o.paidAt && o.shippedAt && o.shippedAt.getTime() - o.paidAt.getTime() <= 48 * 3600 * 1000).length;
+    const repeat = buyers.filter((b) => b._count._all > 1).length;
+    return {
+      ordersShipped: Math.floor(shipped / 10) * 10,
+      // Too few recent orders to say anything honest: leave the figure out.
+      shippedFastIn10: recent.length >= 50 ? Math.floor((fast / recent.length) * 10) : undefined,
+      repeatIn10: buyers.length >= 50 ? Math.floor((repeat / buyers.length) * 10) : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
+/** The most ordered products and the track record. Never throws. */
+async function loadShared(): Promise<Shared> {
+  const [products, record] = await Promise.all([topProducts(4).catch(() => []), trackRecord()]);
+  return { products, record };
+}
 
 // ── Unsubscribe ────────────────────────────────────────────────────────────
 export function unsubToken(email: string): string {
@@ -120,7 +162,7 @@ export async function tickProspects(now: Date = new Date()): Promise<{
       isSubscribed: true,
       // Not yet finished the sequence. Explicit null branch — Prisma `not`
       // excludes nulls, so brand-new (lastSentKey=null) leads need it spelled out.
-      OR: [{ lastSentKey: null }, { lastSentKey: { not: LAST_KEY } }],
+      OR: [{ lastSentKey: null }, { lastSentKey: { notIn: [LAST_KEY, ...RETIRED_KEYS] } }],
     },
     // Neediest-first: never-sent (null) lead, then longest-since-last-send. With
     // a >200 list every subscriber matches the funnel filter, so newest-first
@@ -137,8 +179,15 @@ export async function tickProspects(now: Date = new Date()): Promise<{
   let done = 0;
   let errors = 0;
 
+  const shared = await loadShared();
+
   for (const s of subs) {
     if (sent >= cap) break;
+    // Was sent some of the retired series: finished.
+    if (s.lastSentKey && !SEQUENCE.some((x) => x.key === s.lastSentKey)) {
+      done++;
+      continue;
+    }
 
     const lastIdx = s.lastSentKey ? SEQUENCE.findIndex((x) => x.key === s.lastSentKey) : -1;
     const step = SEQUENCE[lastIdx + 1];
@@ -179,7 +228,9 @@ export async function tickProspects(now: Date = new Date()): Promise<{
     }
 
     try {
-      const { subject, html, text } = step.render({ code: CODE, unsubscribeUrl: unsubUrl(s.email) });
+      // The favorites email needs products to show; skip the beat rather than send it empty.
+      if (step.key === 'signup-favorites' && shared.products.length === 0) throw new Error('no products to show');
+      const { subject, html, text } = step.render({ code: CODE, unsubscribeUrl: unsubUrl(s.email) }, shared, s.email);
       await sendEmail({ to: s.email, subject, html, text, stream: 'marketing', unsubscribeUrl: unsubUrl(s.email) });
       sent++;
     } catch (err) {

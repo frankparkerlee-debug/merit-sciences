@@ -17,6 +17,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { sendEmail } from '@/lib/email';
 import { unsubUrl } from '@/lib/prospect-journey';
+import { topProducts } from '@/lib/top-products';
 import { saleLaunch, saleReminder, saleFavorites, saleLastDay, type SaleData, type LineupProduct } from '@/lib/lifecycle-emails';
 
 export const dynamic = 'force-dynamic';
@@ -24,30 +25,6 @@ export const maxDuration = 300;
 
 const SALE = { code: 'BLACKFRIDAY', pct: 30, endsLabel: 'Friday, December 4', endsAt: new Date('2026-12-05T06:00:00Z') };
 const BEATS = { launch: saleLaunch, reminder: saleReminder, favorites: saleFavorites, lastday: saleLastDay } as const;
-
-async function topProducts(): Promise<LineupProduct[]> {
-  const since = new Date(Date.now() - 60 * 24 * 3600 * 1000);
-  const rows = await prisma.orderLine.groupBy({
-    by: ['handle'],
-    where: { order: { createdAt: { gte: since }, status: { not: 'PENDING_PAYMENT' } } },
-    _sum: { qty: true },
-    orderBy: { _sum: { qty: 'desc' } },
-    take: 20,
-  });
-  const products = await prisma.product.findMany({
-    where: { handle: { in: rows.map((r) => r.handle) }, status: 'ACTIVE' },
-    select: { handle: true, title: true, vialSize: true, priceCents: true, imageUrl: true },
-  });
-  const by = new Map(products.map((p) => [p.handle, p]));
-  const out: LineupProduct[] = [];
-  for (const r of rows) {
-    const p = by.get(r.handle);
-    if (!p || /bacteriostatic/i.test(p.title)) continue;
-    out.push({ title: [p.title, p.vialSize].filter(Boolean).join(' '), priceCents: p.priceCents, handle: p.handle, imageUrl: p.imageUrl });
-    if (out.length === 4) break;
-  }
-  return out;
-}
 
 export async function GET(request: Request) {
   const expected = process.env.CRON_SECRET;

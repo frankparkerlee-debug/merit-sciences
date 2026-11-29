@@ -143,7 +143,7 @@ export async function getPayoutPreview(): Promise<AffiliatePayoutPreview[]> {
       p.blockedReason = 'Direct deposit not connected (payouts are Stripe-only)';
     } else if (p.eligibleCents < minCents()) {
       if (p.heldCents > 0 && p.earliestMatureAt) {
-        const d = p.earliestMatureAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        const d = p.earliestMatureAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' });
         p.blockedReason = `In ${COMMISSION_HOLD_DAYS}-day refund hold — matures ${d}`;
       } else {
         p.blockedReason = `Below ${minLabel()} minimum`;

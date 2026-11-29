@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { sendEmail } from '@/lib/email';
 import { unsubUrl } from '@/lib/prospect-journey';
-import { wrapPractitionerEmail, heading, p, btn, note } from '@/lib/practitioner-email-shell';
+import { signupWelcome } from '@/lib/lifecycle-emails';
 
 export const runtime = 'nodejs';
 
@@ -200,22 +200,14 @@ export async function POST(req: Request) {
   // Welcome email only on the first subscribe (don't re-spam re-submits).
   // Fire-and-forget so a slow/failed send never blocks the response.
   if (isNew) {
-    const codeChip = `<span style="display:inline-block;font-family:monospace;font-size:18px;font-weight:800;letter-spacing:0.08em;background:#F4F1EA;border:1px dashed #C9CBD1;border-radius:8px;padding:10px 18px;">${WELCOME_CODE}</span>`;
-    const bodyHtml =
-      heading('Welcome to Merit Sciences.') +
-      p(`Here’s <strong>${WELCOME_PCT}% off your first order</strong>. Use this code at checkout:`) +
-      p(codeChip) +
-      btn('Shop the catalog →', `${SITE_URL}/catalog`) +
-      note('Every batch is HPLC-tested to ≥99% purity and ships with its Certificate of Analysis. For research use only.');
+    // Half of the subscribers who go on to buy do it within the hour, so this
+    // one leads with the code and a button that applies it.
+    const welcome = signupWelcome({ code: WELCOME_CODE, unsubscribeUrl: unsubUrl(email) });
     sendEmail({
       to: email,
-      subject: `Your ${WELCOME_PCT}% code: ${WELCOME_CODE}`,
-      html: wrapPractitionerEmail({
-        subject: `Your ${WELCOME_PCT}% code: ${WELCOME_CODE}`,
-        eyebrow: `Welcome · ${WELCOME_PCT}% off`,
-        bodyHtml,
-        footerNote: 'Merit Sciences &middot; San Antonio, TX',
-      }),
+      subject: welcome.subject,
+      html: welcome.html,
+      text: welcome.text,
       stream: 'marketing',
       unsubscribeUrl: unsubUrl(email),
     }).catch((err) => console.error('[newsletter] welcome email failed', err));

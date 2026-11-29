@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db';
 import { ReviewActions } from './ReviewActions';
 import { PricingSection } from './PricingSection';
 import { CardOnFileAdmin } from './CardOnFileAdmin';
+import { centralDayKey } from '@/lib/central-time';
 
 export const metadata = { title: 'Application — Merit Admin' };
 export const dynamic = 'force-dynamic';
@@ -151,7 +152,7 @@ export default async function PractitionerApplicationDetail({
                   last4: app.cardLast4,
                   expMonth: app.cardExpMonth,
                   expYear: app.cardExpYear,
-                  addedAt: app.cardAddedAt ? app.cardAddedAt.toISOString().slice(0, 10) : null,
+                  addedAt: app.cardAddedAt ? centralDayKey(app.cardAddedAt) : null,
                 }
               : null
           }

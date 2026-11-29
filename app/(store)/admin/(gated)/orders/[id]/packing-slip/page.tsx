@@ -17,7 +17,7 @@ export default async function PackingSlipPage({ params }: { params: { id: string
   const d: SlipData = {
     orderRef: order.paypalOrderId,
     orderDate: order.createdAt.toLocaleDateString('en-US', {
-      year: 'numeric', month: 'long', day: 'numeric',
+      year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/Chicago',
     }),
     shipTo: {
       name: order.shippingFullName,

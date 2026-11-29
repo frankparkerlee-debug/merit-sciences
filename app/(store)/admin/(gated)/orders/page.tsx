@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { prisma } from '@/lib/db';
 import type { OrderStatus } from '@/lib/generated/prisma/index.js';
+import { startOfCentralDay } from '@/lib/central-time';
 
 export const metadata = { title: 'Orders — Merit Admin' };
 export const dynamic = 'force-dynamic';
@@ -24,7 +25,7 @@ function fmtMoney(cents: bigint | number): string {
 }
 
 function fmtDate(d: Date): string {
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' });
 }
 
 /**
@@ -117,11 +118,8 @@ export default async function AdminOrdersPage({
     ];
   }
 
-  // KPI strip — "today" = start of local server day. Render runs UTC,
-  // so this is effectively UTC today. Good enough for a small ops team
-  // until we hook up timezone preferences.
-  const startOfDay = new Date();
-  startOfDay.setUTCHours(0, 0, 0, 0);
+  // KPI strip: "today" starts at midnight Central, the same day Stripe shows.
+  const startOfDay = startOfCentralDay();
 
   const [orders, totalCount, statusCounts, todayKpis] = await Promise.all([
     prisma.order.findMany({

@@ -2,7 +2,9 @@ import 'server-only';
 import { prisma } from '@/lib/db';
 import { sendEmail } from '@/lib/email';
 import { unsubUrl } from './prospect-journey';
-import { wrapPractitionerEmail, heading, p, btn, note } from '@/lib/practitioner-email-shell';
+import { priceCart } from '@/lib/checkout-pricing';
+import { WELCOME_CODE, WELCOME_PCT } from '@/lib/welcome-offer';
+import { cartSaved, cartNext, cartLastNote, type CartData, type CartOffer } from '@/lib/lifecycle-emails';
 
 /**
  * Abandoned-cart engine.
@@ -11,6 +13,9 @@ import { wrapPractitionerEmail, heading, p, btn, note } from '@/lib/practitioner
  *                            moment a valid email is typed at /checkout).
  *   markCartsRecovered()   — flip carts RECOVERED when a paid order lands.
  *   sweepAbandonedCarts()  — cron: email shoppers who left a cart behind.
+ *                            Three emails per cart (lib/lifecycle-emails.ts):
+ *                            cartSaved at 1 hour, cartNext a day later,
+ *                            cartLastNote two days after that.
  *
  * Recovery EMAILS are an outward-facing action, so they're OFF until the
  * operator sets ABANDONED_CART_RECOVERY=on. Capture + visibility always run;
@@ -25,8 +30,13 @@ export const recoveryEmailsEnabled = process.env.ABANDONED_CART_RECOVERY === 'on
 
 // Wait this long after the LAST cart activity before treating it as abandoned.
 const GRACE_MS = 60 * 60 * 1000; // 1 hour
-// Don't chase carts older than this — stale leads, and a very late email reads as creepy.
-const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+// Don't start on a cart older than this: a very late first email reads as creepy.
+const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const HOUR_MS = 60 * 60 * 1000;
+// Wait after the previous email before sending the next one.
+const STEP_GAP_MS = [0, 23 * HOUR_MS, 48 * HOUR_MS];
+// Sitewide sale codes worth naming in a cart email while their window is open.
+const SALE_CODE_KEYS = ['blackfriday'];
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -61,7 +71,8 @@ function sanitize(lines: unknown): AbandonedLine[] {
 /**
  * Upsert the living cart for an email. One row per email; reopens a
  * RECOVERED row if the shopper starts a fresh cart. emailCount is left
- * untouched so a shopper already nudged once is never re-spammed.
+ * untouched here, so a shopper who got the series and never bought is not
+ * sent it again; a purchase resets it (markCartsRecovered).
  */
 export async function recordAbandonedCart(input: {
   email: string;
@@ -112,105 +123,154 @@ export async function markCartsRecovered(emails: (string | null | undefined)[]):
   try {
     await prisma.abandonedCart.updateMany({
       where: { email: { in: uniq }, status: { not: 'RECOVERED' } },
-      data: { status: 'RECOVERED', recoveredAt: new Date() },
+      data: { status: 'RECOVERED', recoveredAt: new Date(), emailCount: 0 },
     });
   } catch (err) {
     console.error('[abandoned-cart] markRecovered failed', err);
   }
 }
 
-function esc(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
-/** Build the branded recovery email body for a saved cart. */
-function recoveryEmailHtml(cart: {
-  recoverToken: string;
+type SweepCart = {
+  id: string;
+  email: string;
   lines: unknown;
   subtotalCents: number;
   referralCode: string | null;
-}): string {
-  const lines = sanitize(cart.lines);
-  const recoverUrl = `${SITE_URL}/cart/recover/${cart.recoverToken}`;
-  const rows = lines
-    .map(
-      (l) => `
-    <tr>
-      <td style="padding:9px 0;font-size:14px;color:#0B0F1A;border-bottom:1px solid #F0EDE4;">
-        <strong>${esc(l.title)}</strong><br>
-        <span style="font-size:12px;color:#5C6378;">${esc(l.bundleLabel)} &middot; Qty ${l.qty}</span>
-      </td>
-      <td style="padding:9px 0;font-size:14px;color:#0B0F1A;text-align:right;white-space:nowrap;border-bottom:1px solid #F0EDE4;">$${((l.unitCents * l.qty) / 100).toFixed(2)}</td>
-    </tr>`,
-    )
-    .join('');
-  const codeLine = cart.referralCode
-    ? note(`Your <strong>${esc(cart.referralCode)}</strong> discount is still applied — it comes right back when you return.`)
-    : '';
-  return (
-    heading('You left something behind.') +
-    p('Your cart is saved — pick up exactly where you left off. Every batch is HPLC-tested to &ge;99% purity before it is listed, and its Certificate of Analysis is published in the COA library.') +
-    `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-top:1px solid #E5E1D6;margin:8px 0 2px;">
-      ${rows}
-      <tr>
-        <td style="padding:11px 0 0;font-size:13px;color:#5C6378;">Subtotal</td>
-        <td style="padding:11px 0 0;font-size:15px;font-weight:800;color:#0B0F1A;text-align:right;">$${(cart.subtotalCents / 100).toFixed(2)}</td>
-      </tr>
-    </table>` +
-    btn('Return to your cart →', recoverUrl) +
-    codeLine +
-    note('For research use only. Not for human or veterinary use.')
-  );
+  recoverToken: string;
+  emailCount: number;
+  createdAt: Date;
+};
+
+/** A sitewide sale that is open right now, if any. */
+async function liveSale(now: Date): Promise<{ code: string; pct: number; endsLabel?: string } | null> {
+  try {
+    const row = await prisma.discount.findFirst({
+      where: {
+        code: { in: SALE_CODE_KEYS },
+        type: 'PERCENT',
+        startsAt: { lte: now },
+        OR: [{ endsAt: null }, { endsAt: { gt: now } }],
+      },
+      select: { code: true, value: true, endsAt: true },
+    });
+    if (!row) return null;
+    return {
+      code: row.code.toUpperCase(),
+      pct: Math.round(row.value / 100),
+      endsLabel: row.endsAt
+        ? new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'America/Chicago' }).format(row.endsAt)
+        : undefined,
+    };
+  } catch {
+    return null;
+  }
 }
 
+/** What a code takes off this cart, by the checkout's own pricing. Null when it would not apply. */
+async function savingsFor(lines: AbandonedLine[], code: string, email: string): Promise<number | null> {
+  try {
+    const priced = await priceCart({
+      lines: lines.map((l) => ({ handle: l.handle, title: l.title, bundleLabel: l.bundleLabel, unitCents: l.unitCents, qty: l.qty })),
+      discountCodeInput: code,
+      buyerEmail: email,
+    });
+    if ('error' in priced) return null;
+    return priced.discountCents > 0 ? priced.discountCents : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Everything one cart email needs: the lines, and the code this shopper can use. */
+export async function buildCartEmailData(cart: SweepCart, now = new Date()): Promise<CartData> {
+  const lines = sanitize(cart.lines);
+
+  // One code per order: a cart that already carries a code gets no second offer.
+  let offer: CartOffer | null = null;
+  if (!cart.referralCode) {
+    const sale = await liveSale(now);
+    if (sale) {
+      const savingsCents = await savingsFor(lines, sale.code, cart.email);
+      if (savingsCents) offer = { ...sale, kind: 'sale', savingsCents };
+    }
+    if (!offer) {
+      const ordered = await prisma.order
+        .findFirst({
+          where: { customerEmail: { equals: cart.email, mode: 'insensitive' }, status: { not: 'PENDING_PAYMENT' } },
+          select: { id: true },
+        })
+        .catch(() => ({ id: 'unknown' }));
+      if (!ordered) {
+        const savingsCents = await savingsFor(lines, WELCOME_CODE, cart.email);
+        if (savingsCents) offer = { code: WELCOME_CODE, pct: WELCOME_PCT, kind: 'welcome', savingsCents };
+      }
+    }
+  }
+
+  return {
+    lines: lines.map((l) => ({
+      title: l.title,
+      bundleLabel: l.bundleLabel,
+      qty: l.qty,
+      unitCents: l.unitCents,
+      imageUrl: l.imageUrl ?? null,
+    })),
+    subtotalCents: cart.subtotalCents,
+    recoverUrl: `${SITE_URL}/cart/recover/${cart.recoverToken}`,
+    appliedCode: cart.referralCode,
+    offer,
+    unsubscribeUrl: unsubUrl(cart.email),
+  };
+}
+
+const STEPS = [cartSaved, cartNext, cartLastNote];
+
 /**
- * Cron sweep. Emails shoppers who entered an email at checkout but didn't
- * pay, after a 1h grace, once each. No-ops entirely unless recovery is
- * enabled. Skips anyone who actually bought (guards against a missed
- * mark-recovered write).
+ * Cron sweep, meant to run hourly. Sends each open cart its next email when
+ * it is due: the first an hour after the cart goes quiet, the second a day
+ * after the first, the third two days after the second. No-ops entirely
+ * unless recovery is enabled. Skips anyone who bought or unsubscribed.
+ * `dry` reports what would be sent without sending or marking anything.
  */
-export async function sweepAbandonedCarts(): Promise<{
+export async function sweepAbandonedCarts(opts: { dry?: boolean } = {}): Promise<{
   enabled: boolean;
   scanned: number;
   emailed: number;
   recovered: number;
   skipped: number;
+  byStep: number[];
 }> {
-  if (!recoveryEmailsEnabled) {
-    return { enabled: false, scanned: 0, emailed: 0, recovered: 0, skipped: 0 };
+  const byStep = [0, 0, 0];
+  if (!recoveryEmailsEnabled && !opts.dry) {
+    return { enabled: false, scanned: 0, emailed: 0, recovered: 0, skipped: 0, byStep };
   }
 
-  const now = Date.now();
-  const before = new Date(now - GRACE_MS);
-  const after = new Date(now - MAX_AGE_MS);
+  const now = new Date();
+  const t = now.getTime();
+  const select = {
+    id: true, email: true, lines: true, subtotalCents: true, referralCode: true,
+    recoverToken: true, emailCount: true, createdAt: true,
+  } as const;
 
-  let candidates: Array<{
-    id: string;
-    email: string;
-    lines: unknown;
-    subtotalCents: number;
-    referralCode: string | null;
-    recoverToken: string;
-    createdAt: Date;
-  }> = [];
+  let candidates: SweepCart[] = [];
   try {
     candidates = await prisma.abandonedCart.findMany({
       where: {
         status: 'OPEN',
-        emailCount: 0,
         subtotalCents: { gt: 0 },
-        updatedAt: { lt: before, gt: after },
+        OR: [
+          { emailCount: 0, updatedAt: { lt: new Date(t - GRACE_MS), gt: new Date(t - MAX_AGE_MS) } },
+          { emailCount: 1, lastEmailedAt: { lt: new Date(t - STEP_GAP_MS[1]) } },
+          { emailCount: 2, lastEmailedAt: { lt: new Date(t - STEP_GAP_MS[2]) } },
+        ],
       },
       orderBy: { updatedAt: 'asc' },
       take: 200,
-      select: {
-        id: true, email: true, lines: true, subtotalCents: true,
-        referralCode: true, recoverToken: true, createdAt: true,
-      },
+      select,
     });
   } catch (err) {
     console.error('[abandoned-cart] sweep query failed', err);
-    return { enabled: true, scanned: 0, emailed: 0, recovered: 0, skipped: 0 };
+    return { enabled: recoveryEmailsEnabled, scanned: 0, emailed: 0, recovered: 0, skipped: 0, byStep };
   }
 
   let emailed = 0;
@@ -229,32 +289,44 @@ export async function sweepAbandonedCarts(): Promise<{
         select: { id: true },
       });
       if (paid) {
-        await prisma.abandonedCart.update({
-          where: { id: cart.id },
-          data: { status: 'RECOVERED', recoveredAt: new Date() },
-        });
+        if (!opts.dry) {
+          await prisma.abandonedCart.update({
+            where: { id: cart.id },
+            data: { status: 'RECOVERED', recoveredAt: new Date(), emailCount: 0 },
+          });
+        }
         recovered++;
+        continue;
+      }
+      // Someone who unsubscribed gets no marketing email, cart or otherwise.
+      const sub = await prisma.newsletterSubscriber.findUnique({ where: { email: cart.email }, select: { isSubscribed: true } });
+      if (sub && !sub.isSubscribed) {
+        skipped++;
         continue;
       }
     } catch {
       /* fall through and attempt the send */
     }
 
+    const step = Math.min(cart.emailCount, STEPS.length - 1);
+    if (opts.dry) {
+      byStep[step]++;
+      emailed++;
+      continue;
+    }
+
+    const r = STEPS[step](await buildCartEmailData(cart, now));
     const res = await sendEmail({
       to: cart.email,
-      subject: 'Your Merit Sciences cart is saved',
-      html: wrapPractitionerEmail({
-        subject: 'Your Merit Sciences cart is saved',
-        eyebrow: 'Your cart · saved',
-        bodyHtml: recoveryEmailHtml(cart),
-        footerNote: 'Merit Sciences &middot; San Antonio, TX',
-      }),
+      subject: r.subject,
+      html: r.html,
+      text: r.text,
       stream: 'marketing',
       unsubscribeUrl: unsubUrl(cart.email),
-      tags: [{ name: 'type', value: 'abandoned-cart' }],
+      tags: [{ name: 'type', value: 'abandoned-cart' }, { name: 'step', value: String(step + 1) }],
     });
 
-    // Mark as nudged regardless of send result so a hard-bouncing address
+    // Mark as sent regardless of the result so a hard-bouncing address
     // isn't retried forever; a transient Resend blip is acceptable to miss.
     try {
       await prisma.abandonedCart.update({
@@ -265,9 +337,11 @@ export async function sweepAbandonedCarts(): Promise<{
       /* bookkeeping failure shouldn't abort the sweep */
     }
 
-    if (res.ok) emailed++;
-    else skipped++;
+    if (res.ok) {
+      emailed++;
+      byStep[step]++;
+    } else skipped++;
   }
 
-  return { enabled: true, scanned: candidates.length, emailed, recovered, skipped };
+  return { enabled: recoveryEmailsEnabled, scanned: candidates.length, emailed, recovered, skipped, byStep };
 }

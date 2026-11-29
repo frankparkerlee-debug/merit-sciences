@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 
 function fmtDate(d: Date | null): string {
   if (!d) return '—';
-  return d.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+  return d.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Chicago' });
 }
 
 function fmtValue(type: DiscountType, value: number): string {
@@ -172,7 +172,7 @@ export default async function DiscountDetailPage({ params }: { params: Promise<{
                     className="flex items-center gap-4 px-6 py-3 border-t border-cobalt/5 first:border-t-0 hover:bg-cobalt/[0.02] transition text-sm"
                   >
                     <div className="text-ink-soft tabular-nums text-xs w-24">
-                      {o.createdAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                      {o.createdAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Chicago' })}
                     </div>
                     <div className="flex-1">
                       <div className="text-ink font-bold truncate">{o.customerName}</div>

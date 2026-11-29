@@ -18,7 +18,7 @@ function fmtMoney(cents: bigint | number): string {
 
 function fmtDate(d: Date | null): string {
   if (!d) return '—';
-  return d.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+  return d.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Chicago' });
 }
 
 export default async function AdminOrderDetailPage({ params }: { params: Promise<{ id: string }> }) {

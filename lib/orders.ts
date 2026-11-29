@@ -17,6 +17,9 @@
  */
 
 import 'server-only';
+import { orderReceipt, orderShipped } from './lifecycle-emails';
+import { getMonographForHandle } from './monographs';
+import { productImages } from './top-products';
 import { randomBytes } from 'node:crypto';
 
 /**
@@ -697,33 +700,31 @@ export async function issueOrderConfirmationEmail(
   const token = await generateLookupToken(order.id, order.customerEmail);
   const lookupUrl = lookupUrlFor(order.id, token);
 
-  // Cross-sell — pick 3 products excluding what's already in the order
-  const purchasedHandles = order.lines.map((l) => l.handle);
-  const crossSell = await getCrossSellProducts(purchasedHandles);
+  // Order lines do not store a picture; take the product's current one.
+  const pictures = await productImages(order.lines.map((l) => l.handle));
 
-  const { subject, html, text } = renderOrderConfirmation({
-    orderId: order.id,
-    paypalOrderId: order.paypalOrderId,
-    customerName: order.customerName,
-    shippingFullName: order.shippingFullName,
-    shippingLine1: order.shippingLine1,
-    shippingLine2: order.shippingLine2,
-    shippingCity: order.shippingCity,
-    shippingState: order.shippingState,
-    shippingZip: order.shippingZip,
+  const { subject, html, text } = orderReceipt({
+    firstName: order.customerName.split(/\s+/)[0] || 'there',
+    orderRef: order.paypalOrderId,
+    orderUrl: lookupUrl,
     lines: order.lines.map((l) => ({
       title: l.title,
       bundleLabel: l.bundleLabel,
       qty: l.qty,
       unitCents: Number(l.unitCents),
+      imageUrl: l.imageUrl || pictures.get(l.handle) || null,
     })),
     subtotalCents: Number(order.subtotalCents),
     shippingCents: Number(order.shippingCents),
     discountCents: Number(order.discountCents),
     totalCents: Number(order.totalCents),
     discountCode: order.discountCode,
-    lookupUrl,
-    crossSell,
+    shipTo: [
+      order.shippingFullName,
+      order.shippingLine1,
+      order.shippingLine2 || '',
+      `${order.shippingCity}, ${order.shippingState} ${order.shippingZip}`,
+    ].filter(Boolean),
   });
 
   // Fire customer email + admin notification in parallel
@@ -777,18 +778,21 @@ export async function issueShipmentEmail(
   const token = await generateLookupToken(order.id, order.customerEmail);
   const lookupUrl = lookupUrlFor(order.id, token);
 
-  const purchasedHandles = order.lines.map((l) => l.handle);
-  const crossSell = await getCrossSellProducts(purchasedHandles);
+  // The reference page for the first compound in the order that has one.
+  const mono = order.lines.map((l) => getMonographForHandle(l.handle)).find(Boolean);
+  const SITE = (process.env.NEXT_PUBLIC_SITE_URL || 'https://meritsciences.com').replace(/\/$/, '');
 
-  const { subject, html, text } = renderShipmentNotification({
-    customerName: order.customerName,
-    paypalOrderId: order.paypalOrderId,
-    carrier: order.shippingCarrier,
+  // The carrier is deliberately not passed: these emails never name it.
+  const { subject, html, text } = orderShipped({
+    firstName: order.customerName.split(/\s+/)[0] || 'there',
+    orderRef: order.paypalOrderId,
+    orderUrl: lookupUrl,
     trackingNumber: order.trackingNumber,
     trackingUrl: order.trackingUrl,
-    estimatedDeliveryAt: order.estimatedDeliveryAt,
-    lookupUrl,
-    crossSell,
+    expectedLabel: order.estimatedDeliveryAt
+      ? order.estimatedDeliveryAt.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
+      : null,
+    compound: mono ? { title: `About ${mono.title}`, href: `${SITE}/library/${mono.slug}` } : null,
   });
 
   // Fire customer + admin in parallel

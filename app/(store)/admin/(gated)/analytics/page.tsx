@@ -5,6 +5,7 @@ import { hogqlCached as hogql, posthogReadConfigured } from '@/lib/posthog-query
 import { recoveryEmailsEnabled } from '@/lib/abandoned-cart';
 import { salesReport, type ChannelRow, type NamedRow } from '@/lib/analytics-sales';
 import { FilterBar } from './FilterBar';
+import { centralDayKey, centralMidnight } from '@/lib/central-time';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Analytics · Admin' };
@@ -64,9 +65,9 @@ export default async function AnalyticsPage({
   const channelFilter = searchParams?.channel?.trim() || null;
   // Explicit window from a chart-bar drill-down — overrides the range preset.
   const fromMs =
-    searchParams?.from && ISO_DAY.test(searchParams.from) ? Date.parse(`${searchParams.from}T00:00:00Z`) : null;
+    searchParams?.from && ISO_DAY.test(searchParams.from) ? centralMidnight(searchParams.from).getTime() : null;
   const toMs =
-    searchParams?.to && ISO_DAY.test(searchParams.to) ? Date.parse(`${searchParams.to}T00:00:00Z`) : null;
+    searchParams?.to && ISO_DAY.test(searchParams.to) ? centralMidnight(searchParams.to).getTime() : null;
   const customWindow = fromMs != null && toMs != null && toMs > fromMs ? { fromMs, toMs } : null;
   const windowLabel = customWindow
     ? `${searchParams!.from} → ${searchParams!.to}`
@@ -206,7 +207,7 @@ export default async function AnalyticsPage({
                       key={w.startMs}
                       heightPct={Math.max(2, (w.revenueCents / max) * 100)}
                       tip={`${sales.trend.bucket === 'week' ? 'wk of ' : ''}${w.start.slice(5)} · ${money(w.revenueCents)} · ${w.orders} orders`}
-                      href={`/admin/analytics?from=${w.start}&to=${new Date(w.endMs).toISOString().slice(0, 10)}${channelFilter ? `&channel=${encodeURIComponent(channelFilter)}` : ''}`}
+                      href={`/admin/analytics?from=${w.start}&to=${centralDayKey(w.endMs)}${channelFilter ? `&channel=${encodeURIComponent(channelFilter)}` : ''}`}
                     />
                   );
                 })}
@@ -326,7 +327,7 @@ export default async function AnalyticsPage({
       {/* Deploy marker — makes a stale tab self-evident, and the ms figure
           makes slow-vs-stale measurable. */}
       <p className="mt-6 text-[10px] text-ink-soft/40 tabular-nums">
-        Rendered {new Date().toISOString().replace('T', ' ').slice(0, 16)} UTC in {Date.now() - renderStart}ms · build{' '}
+        Rendered {new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Chicago' })} Central in {Date.now() - renderStart}ms · build{' '}
         {(process.env.RENDER_GIT_COMMIT ?? 'dev').slice(0, 7)}
       </p>
     </main>

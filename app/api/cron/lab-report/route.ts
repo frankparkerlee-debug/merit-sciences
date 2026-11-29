@@ -85,7 +85,7 @@ export async function GET(request: Request) {
     const meanPurity =
       purities.length > 0 ? `${(purities.reduce((a, b) => a + b, 0) / purities.length).toFixed(2)}%` : null;
 
-    const issueLabel = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    const issueLabel = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'America/Chicago' });
     const renderFor = (email: string) =>
       renderLabReport({
         issueLabel,

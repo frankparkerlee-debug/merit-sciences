@@ -13,7 +13,7 @@ function fmtMoney(cents: bigint | number): string {
 
 function fmtDate(d: Date | null): string {
   if (!d) return '—';
-  return d.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+  return d.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Chicago' });
 }
 
 export default async function AffiliateDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -157,7 +157,7 @@ export default async function AffiliateDetailPage({ params }: { params: Promise<
                     className="flex items-center gap-4 px-6 py-3 border-t border-cobalt/5 first:border-t-0 text-sm"
                   >
                     <div className="text-ink-soft tabular-nums text-xs w-24">
-                      {c.occurredAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                      {c.occurredAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Chicago' })}
                     </div>
                     <div className="flex-1 text-ink-soft truncate text-[11px]">
                       {c.customerLink.customerEmail}

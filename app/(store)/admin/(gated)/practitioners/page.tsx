@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { prisma } from '@/lib/db';
+import { centralDayKey } from '@/lib/central-time';
 
 export const metadata = { title: 'Practitioner applications — Merit Admin' };
 export const dynamic = 'force-dynamic';
@@ -128,7 +129,7 @@ export default async function PractitionersAdminPage({
                 </div>
                 <div className="text-[12px] text-ink-soft truncate">{a.specialty || '—'}</div>
                 <div className="text-[11px] text-ink-soft tabular-nums">
-                  {a.createdAt.toISOString().slice(0, 10)}
+                  {centralDayKey(a.createdAt)}
                 </div>
                 <div className="text-right">
                   <StatusPill status={a.status} />

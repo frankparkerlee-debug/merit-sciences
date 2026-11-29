@@ -19,7 +19,7 @@ import type { OrderStatus } from '@/lib/generated/prisma/index.js';
 
 function fmtDate(d: Date | null): string {
   if (!d) return '—';
-  return new Date(d).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+  return new Date(d).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Chicago' });
 }
 
 /* ─── Status panel — orchestrates state machine + actions ─── */

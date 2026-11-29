@@ -11,7 +11,7 @@ function fmtMoney(cents: bigint | number): string {
 }
 function fmtDate(d: Date | null): string {
   if (!d) return '—';
-  return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' });
 }
 
 export default async function CustomerOrderPage({

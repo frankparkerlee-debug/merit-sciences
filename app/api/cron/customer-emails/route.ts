@@ -6,7 +6,7 @@
  * Auth: bearer token matching CRON_SECRET (same pattern as every /api/cron
  * job).
  *
- * Send: GET /api/cron/customer-emails
+ * Send: GET /api/cron/customer-emails   (add ?dry=1 to count what is due without sending)
  *       Authorization: Bearer ${CRON_SECRET}
  */
 import { NextResponse } from 'next/server';
@@ -31,12 +31,13 @@ export async function GET(request: Request) {
 
   const started = Date.now();
   try {
-    const result = await tickCustomers();
+    const dry = new URL(request.url).searchParams.get('dry') === '1';
+    const result = await tickCustomers(new Date(), { dry });
     // Affiliate payout-details nudges ride the same daily tick — its own
     // catch so a nudge failure never fails the customer sequences.
     let payoutNudges: { sent: number; skipped: number } | { error: string };
     try {
-      payoutNudges = await tickPayoutNudges();
+      payoutNudges = dry ? { sent: 0, skipped: 0 } : await tickPayoutNudges();
     } catch (err) {
       console.error('[cron/customer-emails] payout nudges failed', err);
       payoutNudges = { error: err instanceof Error ? err.message : 'unknown' };

@@ -1,6 +1,7 @@
 import 'server-only';
 import { unstable_cache } from 'next/cache';
 import { prisma } from './db';
+import { addCentralDays, centralDayKey, startOfCentralDay, startOfCentralWeek } from './central-time';
 
 /* ─────────────────────────────────────────────────────────────────────────
    SALES ANALYTICS — "where does the money come from", answered from DB truth.
@@ -265,7 +266,7 @@ export async function salesReport(
 
   // Revenue trend over the ACTIVE window (channel-aware). Bucket size adapts:
   // daily up to 31 days so a 7-day view visibly differs from a 30-day view;
-  // weekly (Monday-start, UTC) for longer spans. Zero-revenue buckets are
+  // weekly (Monday-start) for longer spans. Days are Central days. Zero-revenue buckets are
   // filled in so the x-axis is honest time, not just "days with sales".
   const filteredForTrend = filtered;
   const trendStartMs =
@@ -276,21 +277,16 @@ export async function salesReport(
   const bucket: 'day' | 'week' = spanDays <= 31 ? 'day' : 'week';
 
   function bucketStart(ms: number): number {
-    const d = new Date(ms);
-    d.setUTCHours(0, 0, 0, 0);
-    if (bucket === 'week') {
-      const day = (d.getUTCDay() + 6) % 7; // Mon=0
-      d.setUTCDate(d.getUTCDate() - day);
-    }
-    return d.getTime();
+    return (bucket === 'week' ? startOfCentralWeek(ms) : startOfCentralDay(ms)).getTime();
   }
-  const step = bucket === 'day' ? DAY : 7 * DAY;
+  // Step by calendar day, not by 24 hours, so buckets stay on Central midnight across daylight saving.
+  const nextBucket = (ms: number) => addCentralDays(ms, bucket === 'day' ? 1 : 7).getTime();
   const pointMap = new Map<number, TrendPoint>();
-  for (let ms = bucketStart(trendStartMs); ms < trendEndMs; ms += step) {
+  for (let ms = bucketStart(trendStartMs); ms < trendEndMs; ms = nextBucket(ms)) {
     pointMap.set(ms, {
-      start: new Date(ms).toISOString().slice(0, 10),
+      start: centralDayKey(ms),
       startMs: ms,
-      endMs: ms + step,
+      endMs: nextBucket(ms),
       orders: 0,
       revenueCents: 0,
     });

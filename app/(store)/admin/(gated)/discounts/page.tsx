@@ -16,7 +16,7 @@ const STATUS_FILTERS: Array<{ key: string; label: string }> = [
 
 function fmtDate(d: Date | null): string {
   if (!d) return '—';
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' });
 }
 
 function fmtValue(type: DiscountType, value: number): string {

@@ -4,7 +4,7 @@
  * crons). Emails are gated behind ABANDONED_CART_RECOVERY=on — until that's
  * set this no-ops and reports { enabled: false }.
  *
- * Send: GET /api/cron/abandoned-carts
+ * Send: GET /api/cron/abandoned-carts   (add ?dry=1 to count what is due without sending)
  *       Authorization: Bearer ${CRON_SECRET}
  */
 import { NextResponse } from 'next/server';
@@ -28,7 +28,8 @@ export async function GET(request: Request) {
 
   const started = Date.now();
   try {
-    const result = await sweepAbandonedCarts();
+    const dry = new URL(request.url).searchParams.get('dry') === '1';
+    const result = await sweepAbandonedCarts({ dry });
     return NextResponse.json({ ok: true, ...result, durationMs: Date.now() - started });
   } catch (err) {
     console.error('[cron/abandoned-carts] failed', err);
