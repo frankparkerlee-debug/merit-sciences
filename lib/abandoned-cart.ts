@@ -4,6 +4,7 @@ import { sendEmail } from '@/lib/email';
 import { unsubUrl } from './prospect-journey';
 import { priceCart } from '@/lib/checkout-pricing';
 import { WELCOME_CODE, WELCOME_PCT } from '@/lib/welcome-offer';
+import { loyaltyCodeFor } from '@/lib/loyalty-offer';
 import { cartSaved, cartNext, cartLastNote, type CartData, type CartOffer } from '@/lib/lifecycle-emails';
 
 /**
@@ -37,6 +38,8 @@ const HOUR_MS = 60 * 60 * 1000;
 const STEP_GAP_MS = [0, 23 * HOUR_MS, 48 * HOUR_MS];
 // Sitewide sale codes worth naming in a cart email while their window is open.
 const SALE_CODE_KEYS = ['blackfriday'];
+// How long after the last cart email a returning cart counts as a new one.
+const RESTART_MS = 30 * 24 * HOUR_MS;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -86,17 +89,39 @@ export async function recordAbandonedCart(input: {
   const lines = sanitize(input.lines);
   if (lines.length === 0) return { ok: false };
 
-  const itemCount = lines.reduce((n, l) => n + l.qty, 0);
-  const subtotalCents = lines.reduce((s, l) => s + l.unitCents * l.qty, 0);
   const referralCode = input.referralCode ? String(input.referralCode).toUpperCase() : null;
   const referralSlug = input.referralSlug ? String(input.referralSlug) : null;
   const source = input.source ? String(input.source) : 'checkout';
 
   try {
+    // Checkout runs on another domain, so a browser's cart can still hold what
+    // was just bought. Leave out anything this email paid for in the last day;
+    // if that is the whole cart, there is nothing to save.
+    const recent = await prisma.order.findMany({
+      where: {
+        customerEmail: { equals: email, mode: 'insensitive' },
+        status: { not: 'PENDING_PAYMENT' },
+        createdAt: { gte: new Date(Date.now() - 24 * HOUR_MS) },
+      },
+      select: { lines: { select: { handle: true, bundleLabel: true } } },
+    });
+    const bought = new Set(recent.flatMap((o) => o.lines.map((l) => `${l.handle}|${l.bundleLabel}`)));
+    const keep = lines.filter((l) => !bought.has(`${l.handle}|${l.bundleLabel}`));
+    if (keep.length === 0) return { ok: false };
+
+    const itemCount = keep.reduce((n, l) => n + l.qty, 0);
+    const subtotalCents = keep.reduce((sum, l) => sum + l.unitCents * l.qty, 0);
+
+    // A cart that comes back long after its emails went out is a new cart and
+    // gets the series again. One that comes back sooner picks up where it was,
+    // so nobody is sent the same three emails twice in a month.
+    const existing = await prisma.abandonedCart.findUnique({ where: { email }, select: { emailCount: true, lastEmailedAt: true } });
+    const restart = !!existing && existing.emailCount > 0 && (!existing.lastEmailedAt || Date.now() - existing.lastEmailedAt.getTime() > RESTART_MS);
+
     await prisma.abandonedCart.upsert({
       where: { email },
       update: {
-        lines: lines as any,
+        lines: keep as any,
         itemCount,
         subtotalCents,
         referralCode,
@@ -104,13 +129,25 @@ export async function recordAbandonedCart(input: {
         source,
         status: 'OPEN',
         recoveredAt: null,
+        ...(restart ? { emailCount: 0, lastEmailedAt: null } : {}),
       },
-      create: { email, lines: lines as any, itemCount, subtotalCents, referralCode, referralSlug, source },
+      create: { email, lines: keep as any, itemCount, subtotalCents, referralCode, referralSlug, source },
     });
     return { ok: true };
   } catch (err) {
     console.error('[abandoned-cart] record failed', err);
     return { ok: false };
+  }
+}
+
+/** The shopper emptied their cart. Stop the emails about it; a paid cart stays as it is. */
+export async function dismissAbandonedCart(rawEmail: string): Promise<void> {
+  const email = String(rawEmail ?? '').trim().toLowerCase();
+  if (!EMAIL_RE.test(email)) return;
+  try {
+    await prisma.abandonedCart.updateMany({ where: { email, status: 'OPEN' }, data: { status: 'DISMISSED' } });
+  } catch (err) {
+    console.error('[abandoned-cart] dismiss failed', err);
   }
 }
 
@@ -139,6 +176,7 @@ type SweepCart = {
   recoverToken: string;
   emailCount: number;
   createdAt: Date;
+  updatedAt: Date;
 };
 
 /** A sitewide sale that is open right now, if any. */
@@ -182,7 +220,11 @@ async function savingsFor(lines: AbandonedLine[], code: string, email: string): 
 }
 
 /** Everything one cart email needs: the lines, and the code this shopper can use. */
-export async function buildCartEmailData(cart: SweepCart, now = new Date()): Promise<CartData> {
+export async function buildCartEmailData(
+  cart: Omit<SweepCart, 'updatedAt' | 'createdAt' | 'emailCount'>,
+  now = new Date(),
+  opts: { lastEmail?: boolean; dry?: boolean } = {},
+): Promise<CartData> {
   const lines = sanitize(cart.lines);
 
   // One code per order: a cart that already carries a code gets no second offer.
@@ -203,6 +245,12 @@ export async function buildCartEmailData(cart: SweepCart, now = new Date()): Pro
       if (!ordered) {
         const savingsCents = await savingsFor(lines, WELCOME_CODE, cart.email);
         if (savingsCents) offer = { code: WELCOME_CODE, pct: WELCOME_PCT, kind: 'welcome', savingsCents };
+      } else if (opts.lastEmail) {
+        // A returning customer gets their thank-you code, issued here if they
+        // have none. Only for the last email: the first two make no offer.
+        const loyal = await loyaltyCodeFor(cart.email, { create: !opts.dry });
+        const savingsCents = loyal ? await savingsFor(lines, loyal.code, cart.email) : null;
+        if (loyal && savingsCents) offer = { code: loyal.code, pct: loyal.pct, kind: 'loyalty', endsLabel: loyal.endsLabel, savingsCents };
       }
     }
   }
@@ -239,6 +287,8 @@ export async function sweepAbandonedCarts(opts: { dry?: boolean } = {}): Promise
   recovered: number;
   skipped: number;
   byStep: number[];
+  /** Dry runs only: for each cart that is due, which email and which offer it would carry. */
+  due?: string[];
 }> {
   const byStep = [0, 0, 0];
   if (!recoveryEmailsEnabled && !opts.dry) {
@@ -249,7 +299,7 @@ export async function sweepAbandonedCarts(opts: { dry?: boolean } = {}): Promise
   const t = now.getTime();
   const select = {
     id: true, email: true, lines: true, subtotalCents: true, referralCode: true,
-    recoverToken: true, emailCount: true, createdAt: true,
+    recoverToken: true, emailCount: true, createdAt: true, updatedAt: true,
   } as const;
 
   let candidates: SweepCart[] = [];
@@ -258,8 +308,10 @@ export async function sweepAbandonedCarts(opts: { dry?: boolean } = {}): Promise
       where: {
         status: 'OPEN',
         subtotalCents: { gt: 0 },
+        // Never while the shopper is still at it: every step waits for an hour of quiet.
+        updatedAt: { lt: new Date(t - GRACE_MS) },
         OR: [
-          { emailCount: 0, updatedAt: { lt: new Date(t - GRACE_MS), gt: new Date(t - MAX_AGE_MS) } },
+          { emailCount: 0, updatedAt: { gt: new Date(t - MAX_AGE_MS) } },
           { emailCount: 1, lastEmailedAt: { lt: new Date(t - STEP_GAP_MS[1]) } },
           { emailCount: 2, lastEmailedAt: { lt: new Date(t - STEP_GAP_MS[2]) } },
         ],
@@ -276,6 +328,7 @@ export async function sweepAbandonedCarts(opts: { dry?: boolean } = {}): Promise
   let emailed = 0;
   let recovered = 0;
   let skipped = 0;
+  const due: string[] = [];
 
   for (const cart of candidates) {
     // Don't email someone who actually bought (recovery write may have missed).
@@ -284,7 +337,10 @@ export async function sweepAbandonedCarts(opts: { dry?: boolean } = {}): Promise
         where: {
           customerEmail: { equals: cart.email, mode: 'insensitive' },
           status: { not: 'PENDING_PAYMENT' },
-          createdAt: { gte: cart.createdAt },
+          // Since the cart was last touched. Measuring from when the row was
+          // first created meant a returning customer's later carts always
+          // looked "already bought" and never got an email.
+          createdAt: { gte: cart.updatedAt },
         },
         select: { id: true },
       });
@@ -310,12 +366,16 @@ export async function sweepAbandonedCarts(opts: { dry?: boolean } = {}): Promise
 
     const step = Math.min(cart.emailCount, STEPS.length - 1);
     if (opts.dry) {
+      // Build the email's data for real (without issuing a code) so a dry run shows the offer each cart would get.
+      const d = await buildCartEmailData(cart, now, { lastEmail: step === STEPS.length - 1, dry: true });
+      const what = d.appliedCode ? 'keeps its own code' : d.offer ? `${d.offer.kind} ${d.offer.pct}% (saves ${((d.offer.savingsCents ?? 0) / 100).toFixed(2)} dollars)` : 'no offer';
+      due.push(`email ${step + 1}, ${d.lines.length} item(s), ${what}`);
       byStep[step]++;
       emailed++;
       continue;
     }
 
-    const r = STEPS[step](await buildCartEmailData(cart, now));
+    const r = STEPS[step](await buildCartEmailData(cart, now, { lastEmail: step === STEPS.length - 1 }));
     const res = await sendEmail({
       to: cart.email,
       subject: r.subject,
@@ -343,5 +403,5 @@ export async function sweepAbandonedCarts(opts: { dry?: boolean } = {}): Promise
     } else skipped++;
   }
 
-  return { enabled: recoveryEmailsEnabled, scanned: candidates.length, emailed, recovered, skipped, byStep };
+  return { enabled: recoveryEmailsEnabled, scanned: candidates.length, emailed, recovered, skipped, byStep, ...(opts.dry ? { due } : {}) };
 }

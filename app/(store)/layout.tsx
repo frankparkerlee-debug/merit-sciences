@@ -12,6 +12,7 @@ import { MarketingPixels } from '@/components/MarketingPixels';
 import { GoogleTagManager } from '@/components/GoogleTagManager';
 import { ClickGoTracker } from '@/components/ClickGoTracker';
 import { DiscountCodeCapture } from '@/components/DiscountCodeCapture';
+import { CartCapture } from '@/components/CartCapture';
 import { getStoreSettings } from '@/lib/store-settings';
 
 const inter = Inter({
@@ -250,6 +251,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* Email-link code capture: ?code=X on any page → localStorage →
             checkout auto-applies it. Renders nothing. */}
         <DiscountCodeCapture />
+        {/* Saves the cart of a visitor whose email we already have, for the
+            cart emails. Renders nothing. */}
+        <CartCapture />
         {/* PostHog: autocapture + pageviews across the whole app. No-ops
             until NEXT_PUBLIC_POSTHOG_KEY is set in Render. */}
         <PostHogProvider>

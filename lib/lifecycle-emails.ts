@@ -395,9 +395,9 @@ export type CartLineData = {
 export type CartOffer = {
   code: string;
   pct: number;
-  /** 'sale' is a dated sitewide sale; 'welcome' is the first-order code. */
-  kind: 'sale' | 'welcome';
-  /** How a sale's end is written, e.g. "Friday, December 4". */
+  /** 'sale' is a dated sitewide sale; 'welcome' is the first-order code; 'loyalty' is a returning customer's thank-you code. */
+  kind: 'sale' | 'welcome' | 'loyalty';
+  /** How the end date is written, e.g. "Friday, December 4". Sale and loyalty codes have one. */
   endsLabel?: string;
   /** What the code takes off this cart, priced by the checkout's own rules. */
   savingsCents?: number;
@@ -562,7 +562,9 @@ export function cartLastNote(d: CartData): Rendered {
   const preheader = o
     ? o.kind === 'sale'
       ? `${o.code} is on your cart${o.endsLabel ? ` through ${o.endsLabel}` : ''}.`
-      : `First order with Merit? ${o.code} takes ${o.pct}% off.`
+      : o.kind === 'loyalty'
+        ? `A thank-you for coming back: ${o.code} takes ${o.pct}% off.`
+        : `First order with Merit? ${o.code} takes ${o.pct}% off.`
     : 'Your cart is still saved. Then we go quiet.';
   const sums = o?.savingsCents
     ? k.sums(
@@ -583,9 +585,19 @@ export function cartLastNote(d: CartData): Rendered {
       hero: { title: 'Last one', tone: 'from us.', sub: o ? `${o.pct}% off the cart you left.` : 'Your cart is still saved.', cta: { label: o ? `Finish with ${o.pct}% off` : 'Back to my cart', href: url }, img: { src: `${STRIP}c3.jpg`, alt: 'Rows of Merit vials' }, href: url },
       body: k.sec(
         (o
-          ? k.lede(o.kind === 'sale' ? `${o.pct}% off this cart${o.endsLabel ? `, through ${esc(o.endsLabel)}` : ''}.` : `First order? Take ${o.pct}% off this cart.`) +
+          ? k.lede(
+              o.kind === 'sale'
+                ? `${o.pct}% off this cart${o.endsLabel ? `, through ${esc(o.endsLabel)}` : ''}.`
+                : o.kind === 'loyalty'
+                  ? `Welcome back. Take ${o.pct}% off this cart.`
+                  : `First order? Take ${o.pct}% off this cart.`,
+            ) +
             k.p('The button brings your cart back with the code already on it.') +
-            k.coupon(o.code, o.pct, o.kind === 'sale' ? 'On this cart, while the sale runs.' : 'Good on your first order.')
+            k.coupon(
+              o.code,
+              o.pct,
+              o.kind === 'sale' ? 'On this cart, while the sale runs.' : o.kind === 'loyalty' ? `A thank-you for ordering before. Yours through ${esc(o.endsLabel ?? '')}.` : 'Good on your first order.',
+            )
           : k.lede('Your cart is still saved. This is our last note about it.')) +
           cartBlock(k, d) +
           sums +

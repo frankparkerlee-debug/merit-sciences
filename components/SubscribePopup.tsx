@@ -1,4 +1,5 @@
 'use client';
+import { rememberEmail } from '@/components/CartCapture';
 import { WELCOME_CODE, WELCOME_PCT, isReferredVisitor } from '@/lib/welcome-offer';
 
 import { useEffect, useState } from 'react';
@@ -204,6 +205,8 @@ export function SubscribePopup() {
         /* private mode — they still have the code on screen and by email */
       }
       identify(trimmed);
+      // Lets the cart emails reach this subscriber if they add to cart and leave.
+      rememberEmail(trimmed);
       track('subscribe', { source: 'popup' });
       setStatus('done');
       suppress(SUPPRESS_DAYS_DONE);

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { recordAbandonedCart } from '@/lib/abandoned-cart';
+import { recordAbandonedCart, dismissAbandonedCart } from '@/lib/abandoned-cart';
 import { getActiveReferral } from '@/lib/referral';
 
 export const runtime = 'nodejs';
@@ -7,7 +7,7 @@ export const runtime = 'nodejs';
 /**
  * POST /api/abandoned-cart
  *
- * Body: { email, lines, source? }
+ * Body: { email, lines, source? }   or   { email, cleared: true }
  *
  * Persists the live cart the moment a valid email is entered at checkout,
  * so the lead + contents survive if the shopper bails. Referral is resolved
@@ -17,6 +17,12 @@ export const runtime = 'nodejs';
  */
 export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
+
+  // The shopper emptied their cart: stop any emails about it.
+  if (body?.cleared === true) {
+    await dismissAbandonedCart(String(body?.email ?? ''));
+    return NextResponse.json({ ok: true });
+  }
 
   const ref = await getActiveReferral().catch(() => null);
 
