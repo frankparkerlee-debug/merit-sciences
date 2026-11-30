@@ -49,8 +49,7 @@ export function LanderFooter() {
         </nav>
       </div>
       <p className="max-w-[1040px] mx-auto px-5 lg:px-10 pb-12 font-mono text-[11px] leading-[1.7] text-ink-muted">
-        For research use only. Not for human or veterinary use. Not evaluated or approved by the FDA. Merit makes no
-        claim about what any compound does.
+        For research use only. Merit makes no claim about what any compound does.
       </p>
     </footer>
   );

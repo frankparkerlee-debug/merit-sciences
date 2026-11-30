@@ -52,7 +52,7 @@ export const dynamic = 'force-dynamic';
 export const metadata = {
   title: 'Lab-tested research compounds. Shipped from Texas in 48 hours.',
   description:
-    'Research compounds tested by an independent laboratory before they are listed, every report public. Ships from San Antonio within 48 hours on business days. 15% off your first order.',
+    'Research compounds tested by an independent laboratory before they are listed, every report public. Ships from Texas within 48 hours on business days. 15% off your first order.',
   robots: { index: false, follow: true },
 };
 
@@ -151,7 +151,7 @@ const FAQ: [string, string][] = [
   ['How do I check a batch?',
    'The QR code on every vial opens our COA library. Search by compound to find the certificate for the batch currently shipping. No account and no request form.'],
   ['How fast does it ship?',
-   'Orders leave San Antonio within 48 hours on business days. The tracking number is emailed as soon as the carrier scans the parcel, and transit is usually 2 to 5 business days. US addresses only, no PO boxes or freight forwarders.'],
+   'Orders leave our Texas facility within 48 hours on business days. The tracking number is emailed as soon as the carrier scans the parcel, and transit is usually 2 to 5 business days. US addresses only, no PO boxes or freight forwarders.'],
   ['Is there a minimum order?',
    `No. One vial ships the same way a case does: within 48 hours on business days, tracked. Orders over ${money(FREE_SHIPPING_CENTS_THRESHOLD).replace('.00', '')} ship free.`],
   ['Who can order?',
@@ -245,7 +245,7 @@ export default async function ShopLanding() {
         <div className="relative z-10 max-w-[1280px] mx-auto px-6 lg:px-10 pt-[18vh] pb-20 lg:pt-[16vh] lg:pb-28 min-h-[88svh] flex flex-col justify-end lg:items-end">
           <div className="lg:w-[54%]">
             <Kicker light>
-              <span className="lp-rise inline-block">Research compounds · San Antonio, Texas</span>
+              <span className="lp-rise inline-block">Research compounds · Texas, USA</span>
             </Kicker>
             <h1
               className="lp-rise lp-rise-2 mt-5 font-display font-extrabold tracking-[-0.045em] leading-[0.94] max-w-[12ch]"
@@ -394,7 +394,7 @@ export default async function ShopLanding() {
             <p className="mt-7 max-w-[48ch] text-[16.5px] leading-[1.6] text-ink-soft">
               Each vial comes sealed, and the QR code on the label opens our certificate library,
               where every batch&rsquo;s report is published before it goes on sale. Orders leave
-              San Antonio within 48 hours on business days with a tracking number. One vial ships
+              our Texas facility within 48 hours on business days with a tracking number. One vial ships
               the same way a case does, and orders over {money(FREE_SHIPPING_CENTS_THRESHOLD).replace('.00', '')} ship free.
             </p>
             <div className="mt-9">
@@ -529,7 +529,7 @@ export default async function ShopLanding() {
               <span className="text-cobalt-soft">We&rsquo;ll earn the rest.</span>
             </h2>
             <p className="mt-7 max-w-[44ch] text-[16.5px] leading-[1.55] text-white/70">
-              Code {WELCOME_CODE} applies itself at checkout. Out of San Antonio within 48 hours on
+              Code {WELCOME_CODE} applies itself at checkout. Out of Texas within 48 hours on
               business days, tracked, with the report already published.
             </p>
             <div className="mt-9">

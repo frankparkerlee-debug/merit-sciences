@@ -45,7 +45,7 @@ export default function LandingRootLayout({ children }: { children: React.ReactN
         <MarketingPixels />
         <PostHogProvider>
           <div className="bg-steel text-white text-center py-2 text-[10.5px] font-semibold tracking-[0.12em] uppercase">
-            For Research Use Only · Not For Human or Veterinary Use · Not FDA-Approved
+            For Research Use Only
           </div>
           <main>{children}</main>
         </PostHogProvider>
