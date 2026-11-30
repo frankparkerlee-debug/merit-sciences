@@ -118,9 +118,25 @@ export function wrapLifecycleEmail(s: LifecycleShell): string {
     .spot{font-size:21px!important;line-height:25px!important}
     .px{padding-left:24px!important;padding-right:24px!important}
     .lede{font-size:22px!important;line-height:30px!important}
-    .big{font-size:30px!important;line-height:32px!important}
-    .code{font-size:25px!important}
-    .pct{font-size:44px!important}
+    .big{font-size:28px!important;line-height:31px!important}
+    .code{font-size:21px!important;line-height:26px!important;letter-spacing:0.03em!important}
+    .pct{font-size:40px!important;line-height:44px!important}
+    .cpl{padding-left:18px!important}
+    .cpr{padding-left:6px!important;padding-right:6px!important}
+    .statc{padding-right:8px!important}
+  }
+  /* The narrowest phones (320 to 360 wide). */
+  @media (max-width:360px){
+    .h1{font-size:34px!important;line-height:36px!important}
+    .px{padding-left:18px!important;padding-right:18px!important}
+    .lede{font-size:20px!important;line-height:27px!important}
+    .big{font-size:22px!important;line-height:26px!important}
+    .code{font-size:17px!important;line-height:22px!important;letter-spacing:0.01em!important}
+    .pct{font-size:32px!important;line-height:36px!important}
+    .cpl{padding-left:14px!important}
+    .thumb{width:54px!important;height:54px!important}
+    .thumbc{width:54px!important}
+    .price{font-size:14px!important}
   }
 </style></head>
 <body style="margin:0;padding:0;background:${t.field};font-family:${SANS};color:${t.text};-webkit-font-smoothing:antialiased;">
@@ -200,13 +216,13 @@ export function kit(t: Theme) {
   /** The discount code as a coupon: code on the left, the number on the right. */
   const coupon = (code: string, pct: number, caption: string) =>
     `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="${t.accent}" style="margin:8px 0 6px;background:${t.accent};border-radius:12px;"><tr>
-      <td style="padding:26px 0 26px 28px;">
+      <td class="cpl" style="padding:26px 0 26px 28px;">
         <div style="font-size:11px;line-height:16px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:${t.onAccent};opacity:0.75;">Your code</div>
         <div class="code" style="margin-top:6px;font-family:${MONO};font-size:30px;line-height:34px;font-weight:700;letter-spacing:0.06em;color:${t.onAccent};">${esc(code)}</div>
         <div style="margin-top:10px;font-size:14px;line-height:21px;color:${t.onAccent};opacity:0.85;">${caption}</div>
       </td>
       <td width="1" style="border-left:2px dashed ${t.onAccent};opacity:0.4;font-size:0;">&nbsp;</td>
-      <td align="center" width="34%" style="padding:26px 12px;">
+      <td class="cpr" align="center" width="32%" style="padding:26px 12px;">
         <div class="pct" style="font-family:${SANS};font-size:54px;line-height:58px;font-weight:800;letter-spacing:-0.03em;color:${t.onAccent};">${pct}%</div>
         <div style="font-size:12px;line-height:16px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:${t.onAccent};opacity:0.75;">off</div>
       </td>
@@ -217,7 +233,7 @@ export function kit(t: Theme) {
     const w = Math.floor(100 / list.length);
     const cells = list
       .map(
-        ([n, label], i) => `<td valign="top" width="${w}%" style="padding:0 ${i === list.length - 1 ? 0 : 12}px 0 0;">
+        ([n, label], i) => `<td class="statc" valign="top" width="${w}%" style="padding:0 ${i === list.length - 1 ? 0 : 12}px 0 0;">
         <div class="big" style="font-family:${SANS};font-size:34px;line-height:40px;font-weight:800;letter-spacing:-0.025em;color:${t.strong};">${n}</div>
         <div style="margin-top:8px;font-size:14px;line-height:21px;color:${t.soft};">${label}</div>
       </td>`,
@@ -255,15 +271,15 @@ export function kit(t: Theme) {
     const body = list
       .map((i) => {
         const img = i.imageUrl
-          ? `<img src="${abs(i.imageUrl)}" alt="" width="72" height="72" style="display:block;width:72px;height:72px;border:0;border-radius:10px;background:${t.tile};" />`
-          : `<div style="width:72px;height:72px;border-radius:10px;background:${t.tile};"></div>`;
+          ? `<img class="thumb" src="${abs(i.imageUrl)}" alt="" width="72" height="72" style="display:block;width:72px;height:72px;border:0;border-radius:10px;background:${t.tile};" />`
+          : `<div class="thumb" style="width:72px;height:72px;border-radius:10px;background:${t.tile};"></div>`;
         return `<tr>
-        <td width="72" valign="top" style="padding:12px 0;border-top:1px solid ${t.line};">${wrapLink(i.href, img)}</td>
+        <td class="thumbc" width="72" valign="top" style="padding:12px 0;border-top:1px solid ${t.line};">${wrapLink(i.href, img)}</td>
         <td valign="middle" style="padding:12px 16px;border-top:1px solid ${t.line};">
           <div style="font-size:17px;line-height:22px;font-weight:700;letter-spacing:-0.01em;color:${t.strong};">${esc(i.title)}</div>
           ${i.meta ? `<div style="margin-top:2px;font-size:13px;line-height:19px;color:${t.soft};">${esc(i.meta)}</div>` : ''}
         </td>
-        <td valign="middle" align="right" style="padding:12px 0;border-top:1px solid ${t.line};font-size:16px;line-height:21px;font-weight:600;color:${t.strong};white-space:nowrap;">${i.price ? esc(i.price) : ''}</td>
+        <td class="price" valign="middle" align="right" style="padding:12px 0;border-top:1px solid ${t.line};font-size:16px;line-height:21px;font-weight:600;color:${t.strong};white-space:nowrap;">${i.price ? esc(i.price) : ''}</td>
       </tr>`;
       })
       .join('');
