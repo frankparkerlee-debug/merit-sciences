@@ -202,10 +202,20 @@ export function CheckoutClient({
       const data = await res.json();
       if (!res.ok) {
         if (!opts?.silent) setCodeError(data.error || 'Could not apply code.');
+        track('checkout_code_rejected', {
+          code: code.toUpperCase().slice(0, 40),
+          reason: String(data.error || 'rejected').slice(0, 120),
+          auto: !!opts?.silent,
+        });
         setAppliedCode(null);
         setAppliedAmounts(null);
         return;
       }
+      track('checkout_code_applied', {
+        code: code.toUpperCase().slice(0, 40),
+        discount_usd: Number(data.discountCents ?? 0) / 100,
+        auto: !!opts?.silent,
+      });
       setAppliedCode(code.toUpperCase());
       // Capture the server-authoritative pricing. The cart summary uses
       // these so what the buyer sees matches what PayPal will charge.
@@ -396,6 +406,7 @@ export function CheckoutClient({
   }, [form.email, lines, subtotalCents]);
 
   function handleRemoveCode() {
+    track('checkout_code_removed', { code: appliedCode ?? '' });
     setAppliedCode(null);
     setAppliedAmounts(null);
     setCodeError(null);

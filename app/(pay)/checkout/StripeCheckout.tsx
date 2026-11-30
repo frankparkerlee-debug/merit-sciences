@@ -12,6 +12,7 @@ import {
 import type { CartLine } from '@/lib/cart';
 import { checkoutClickGoId } from '@/lib/clickgo';
 import { pushStape, stapeItems } from '@/lib/stape';
+import { track } from '@/lib/analytics';
 
 /**
  * Stripe card checkout, embedded on the payment domain.
@@ -247,7 +248,8 @@ function StripeForm({
     const data = await res.json();
     if (!res.ok) {
       if (data?.code === 'no-card') setUseSaved(false);
-      onError(
+      fail(
+        'saved_card',
         data?.code === 'declined'
           ? `${data.error ?? 'The card on file was declined.'} You can pay with a different card below.`
           : data?.error ?? 'Could not complete the payment. Please try again.',
@@ -280,6 +282,12 @@ function StripeForm({
     onError('Could not complete the payment. Please try again.');
   }
 
+  /** Surface a checkout error to the buyer and record where it happened. */
+  function fail(stage: string, msg: string) {
+    track('checkout_error', { stage, message: msg.slice(0, 120), value_usd: amountCents / 100 });
+    onError(msg);
+  }
+
   /** New card through the Payment Element, optionally kept on file. */
   async function payNew() {
     if (!stripe || !elements) return;
@@ -287,14 +295,14 @@ function StripeForm({
     // 1. Validate the mounted elements and surface any field-level errors.
     const { error: submitError } = await elements.submit();
     if (submitError) {
-      onError(submitError.message ?? 'Please check your card details.');
+      fail('card_details', submitError.message ?? 'Please check your card details.');
       return;
     }
 
     // 2. Read the shipping address the buyer entered.
     const address = await readAddress();
     if (!address) {
-      onError('Please complete your shipping address.');
+      fail('address', 'Please complete your shipping address.');
       return;
     }
 
@@ -302,6 +310,8 @@ function StripeForm({
     const stapeLines = stapeItems(lines);
     pushStape('add_shipping_info', { value: amountCents / 100, items: stapeLines });
     pushStape('add_payment_info', { value: amountCents / 100, items: stapeLines, payment_type: 'card' });
+    track('checkout_shipping_complete', { value_usd: amountCents / 100 });
+    track('checkout_payment_submitted', { value_usd: amountCents / 100, method: 'card' });
 
     // 3. Server prices the cart, persists the order, and opens the intent.
     const res = await fetch('/api/stripe/create-intent', {
@@ -321,7 +331,7 @@ function StripeForm({
     });
     const data = await res.json();
     if (!res.ok || !data?.clientSecret) {
-      onError(data?.error ?? 'Could not start checkout. Please try again.');
+      fail('start', data?.error ?? 'Could not start checkout. Please try again.');
       return;
     }
 
@@ -338,7 +348,8 @@ function StripeForm({
 
     // confirmPayment only returns on failure; success redirects.
     if (error) {
-      onError(
+      fail(
+        error.type === 'card_error' ? 'card_declined' : 'confirm',
         error.type === 'card_error' || error.type === 'validation_error'
           ? error.message ?? 'Your card was declined.'
           : 'Something went wrong completing your payment. You have not been charged twice — check your email before retrying.',

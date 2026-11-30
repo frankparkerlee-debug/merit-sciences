@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useCart } from '@/lib/cart';
 import { money, productImage } from '@/lib/product-types';
+import { track } from '@/lib/analytics';
 
 /**
  * Cart slide-in panel.
@@ -52,6 +53,17 @@ export function CartDrawer({ freeShippingThresholdCents = 35_000 }: { freeShippi
   // Intentionally NO body-scroll lock: the drawer opens automatically on
   // every add, and we don't want it to hijack the page each time. The buyer
   // can keep scrolling/browsing the catalog with the cart open beside them.
+
+  // One event each time the drawer opens, with what was in it.
+  useEffect(() => {
+    if (!isOpen) return;
+    track('cart_viewed', {
+      source: 'drawer',
+      item_count: lines.reduce((n, l) => n + l.qty, 0),
+      value_usd: lines.reduce((n, l) => n + l.unitCents * l.qty, 0) / 100,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   // ESC to close.
   useEffect(() => {

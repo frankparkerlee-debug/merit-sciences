@@ -115,6 +115,7 @@ export function SubscribePopup() {
       if (shown || holdsCode()) return;
       shown = true;
       setOpen(true);
+      track('popup_shown', { source: 'popup' });
       cleanup();
     };
     const onMouseOut = (e: MouseEvent) => {
@@ -152,6 +153,7 @@ export function SubscribePopup() {
 
   function dismiss() {
     setOpen(false);
+    track('popup_dismissed', { source: 'popup' });
     suppress(SUPPRESS_DAYS_DISMISS);
   }
 

@@ -1,11 +1,23 @@
 'use client';
 
+import { useEffect } from 'react';
 import { useCart } from '@/lib/cart';
 import { money } from '@/lib/product-types';
+import { track } from '@/lib/analytics';
 import Link from 'next/link';
 
 export default function CartPage() {
   const { lines, remove, totalCents } = useCart();
+
+  // One event per visit to the cart page, with what was in it.
+  useEffect(() => {
+    track('cart_viewed', {
+      source: 'page',
+      item_count: lines.reduce((n, l) => n + l.qty, 0),
+      value_usd: totalCents() / 100,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <section className="max-w-container mx-auto px-8 py-16">
@@ -41,7 +53,10 @@ export default function CartPage() {
                   {money(line.unitCents * line.qty)}
                 </p>
                 <button
-                  onClick={() => remove(line.handle, line.bundleLabel)}
+                  onClick={() => {
+                    track('cart_item_removed', { handle: line.handle, bundle: line.bundleLabel, source: 'page' });
+                    remove(line.handle, line.bundleLabel);
+                  }}
                   className="text-xs text-ink-muted hover:text-ink"
                 >
                   Remove

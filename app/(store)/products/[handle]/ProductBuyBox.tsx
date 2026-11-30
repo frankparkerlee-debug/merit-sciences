@@ -400,6 +400,13 @@ export function ProductBuyBox({ product, family, pharmacistNote, restock, siblin
                 onClick={() => {
                   setSelectedIdx(i);
                   setPurchaseType('onetime');
+                  track('pack_selected', {
+                    handle: product.handle,
+                    name: productDisplayName(product),
+                    bundle: b.label,
+                    vials: b.vials,
+                    value_usd: b.priceCents / 100,
+                  });
                 }}
                 className={`relative text-left rounded-xl p-3 transition border-2 ${
                   isActive
@@ -441,14 +448,20 @@ export function ProductBuyBox({ product, family, pharmacistNote, restock, siblin
       <div className="space-y-2.5">
         <PurchaseRadio
           checked={purchaseType === 'onetime'}
-          onChange={() => setPurchaseType('onetime')}
+          onChange={() => {
+            setPurchaseType('onetime');
+            track('purchase_type_selected', { handle: product.handle, type: 'onetime' });
+          }}
           title="One-time purchase"
           subtitle="Receive a single shipment"
           rightLabel={money(selected.priceCents)}
         />
         <PurchaseRadio
           checked={purchaseType === 'subscribe'}
-          onChange={() => setPurchaseType('subscribe')}
+          onChange={() => {
+            setPurchaseType('subscribe');
+            track('purchase_type_selected', { handle: product.handle, type: 'subscribe' });
+          }}
           title="Subscribe & save"
           subtitle={(() => {
             const subscribePrice = subscribeBundle?.priceCents ?? Math.round(product.priceCents * 0.9);

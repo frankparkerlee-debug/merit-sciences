@@ -126,6 +126,29 @@ export function CatalogClient({ products, stacks, accessories, totalCount, isPra
   // anymore so the buyer needs *some* signal that the click registered).
   const [addedFlash, setAddedFlash] = useState<{ title: string; cents: number } | null>(null);
 
+  // Intent signals for analytics: what people search for, and which family,
+  // sort and subscribe toggles they reach for. Search is debounced so one
+  // typed word is one event, not one per keystroke. `filtered` is read inside
+  // the timeout, after it exists.
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) return;
+    const t = setTimeout(
+      () => track('catalog_search', { query: q.toLowerCase().slice(0, 60), results: filtered.length }),
+      800,
+    );
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
+  const controlsSeen = useRef(false);
+  useEffect(() => {
+    if (!controlsSeen.current) {
+      controlsSeen.current = true;
+      return;
+    }
+    track('catalog_filter', { family: selectedFamily, sort: sortBy, subscribe: subscribeMode });
+  }, [selectedFamily, sortBy, subscribeMode]);
+
   const familyPills = useMemo(() => buildPills(products), [products]);
 
   /* When a buyer changes category from deep in the list, the result set is
