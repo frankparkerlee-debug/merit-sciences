@@ -174,17 +174,22 @@ const loadSalesBase = unstable_cache(
         channel = 'Practitioner';
       } else if (o.affiliateId) {
         channel = 'Affiliate';
-      } else if (attr?.source) {
+      } else if (attr?.source && attr.source !== 'direct') {
         channel = channelFromUtm(attr.source, attr.medium, attr.clickId);
       } else if (attr?.referrer) {
         channel = channelFromReferrer(attr.referrer);
       } else {
+        // source 'direct' is a RECORDED first touch with no referrer (typed
+        // URL, bookmark, stripped referrer); no row at all is a visit the
+        // cookie never saw (pre-2026-11-30 orders, blocked cookies).
         const code = (o.discountCode ?? '').toLowerCase();
         channel = code.startsWith('welcome')
           ? 'Direct — welcome popup'
           : code.startsWith('comeback')
             ? 'Email — win-back'
-            : 'Direct / untracked';
+            : attr?.source === 'direct'
+              ? 'Direct'
+              : 'Direct / untracked';
       }
       return {
         id: o.id,

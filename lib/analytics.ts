@@ -398,6 +398,12 @@ function decorateCheckoutUrlNow(raw: string): string {
         url.searchParams.set('ph', id);
         if (posthog.get_property('$user_state') === 'identified') url.searchParams.set('phi', '1');
       }
+      // The session id too: without it the checkout domain starts a NEW
+      // PostHog session with no referrer, so every begin_checkout and
+      // purchase lands in the "Direct" channel no matter what brought the
+      // visitor to the store (found 2026-11-30: 59 of 61 purchases "Direct").
+      const sid = typeof (posthog as any).get_session_id === 'function' ? (posthog as any).get_session_id() : null;
+      if (sid) url.searchParams.set('phs', sid);
     }
   } catch {
     /* identity is best-effort */

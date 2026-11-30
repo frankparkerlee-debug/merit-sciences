@@ -24,7 +24,25 @@ export type Attribution = {
   referrer?: string | null; // referring host at first touch
   landing?: string | null; // first landing path
   ts?: number; // first-touch timestamp (ms)
+  direct?: boolean; // first visit carried no params, no referrer, no app UA
 };
+
+/**
+ * A first touch that told us nothing about the source: typed URL, bookmark,
+ * a stripped referrer. Recorded (2026-11-30) so a "direct" order is a
+ * measured fact with a landing path and a timestamp, not a missing row; 54 of
+ * the 83 paid orders in the prior 30 days had no attribution row at all and
+ * the report could only call them "untracked". A later tagged or referred
+ * visit still overwrites it (see middleware), so paid first touch keeps its
+ * credit.
+ */
+export function buildDirectAttribution(pathname: string, nowMs: number): Attribution {
+  return { source: null, referrer: null, landing: clip(pathname, 200), ts: nowMs, direct: true };
+}
+
+export function isDirectOnly(a: Attribution | null | undefined): boolean {
+  return !!a && !a.source && !a.referrer && !a.clickId;
+}
 
 const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
 /** Platform click-id params. Exported so anything that needs to recognise a
@@ -153,7 +171,21 @@ export function orderAttributionFields(attr: Attribution | null, clickGoId: stri
       landing: attr?.landing ?? null,
     };
   }
-  if (!attr || !(attr.source || attr.referrer || attr.clickId)) return null;
+  if (!attr) return null;
+  if (!(attr.source || attr.referrer || attr.clickId)) {
+    // A recorded direct first touch: keep the landing page and say so.
+    if (!attr.direct) return null;
+    return {
+      source: 'direct',
+      medium: 'none',
+      campaign: null,
+      content: null,
+      term: null,
+      clickId: null,
+      referrer: null,
+      landing: attr.landing ?? null,
+    };
+  }
   return {
     source: attr.source ?? null,
     medium: attr.medium ?? null,

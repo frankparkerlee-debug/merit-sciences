@@ -15,12 +15,19 @@ const HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com';
  * ?ph= (lib/analytics decorateCheckoutUrl). Bootstrapping with it makes the ad
  * visit and the purchase one PostHog person instead of two.
  */
-function crossDomainBootstrap(): { distinctID: string; isIdentifiedID: boolean } | undefined {
+function crossDomainBootstrap():
+  | { distinctID: string; isIdentifiedID: boolean; sessionID?: string }
+  | undefined {
   try {
     const sp = new URLSearchParams(window.location.search);
     const id = sp.get('ph');
     if (!id || id.length > 200 || !/^[\w.@+-]+$/.test(id)) return undefined;
-    return { distinctID: id, isIdentifiedID: sp.get('phi') === '1' };
+    // ?phs= carries the storefront session id so the checkout pages join the
+    // same PostHog session (and therefore the same channel) as the visit that
+    // filled the cart. Without it every purchase reads as "Direct".
+    const sid = sp.get('phs');
+    const sessionID = sid && sid.length <= 64 && /^[\w-]+$/.test(sid) ? sid : undefined;
+    return { distinctID: id, isIdentifiedID: sp.get('phi') === '1', ...(sessionID ? { sessionID } : {}) };
   } catch {
     return undefined;
   }

@@ -4,6 +4,9 @@ import {
   ATTR_COOKIE,
   ATTR_COOKIE_MAX_AGE,
   buildAttribution,
+  buildDirectAttribution,
+  decodeAttrCookie,
+  isDirectOnly,
   buildInAppAttribution,
   encodeAttrCookie,
   hasAttributionParams,
@@ -289,7 +292,11 @@ export async function middleware(req: NextRequest) {
   //
   // No params and no referrer: if an app's built-in browser opened the page
   // (Instagram, TikTok, the Google app…) its user agent still names the app.
-  const hasAttrCookie = !!req.cookies.get(ATTR_COOKIE);
+  // A direct-only stamp (typed URL, no referrer) is the one kind of first
+  // touch a later tagged or referred visit may replace: it records that the
+  // visit happened, not where it came from.
+  const existingAttr = decodeAttrCookie(req.cookies.get(ATTR_COOKIE)?.value);
+  const hasAttrCookie = !!existingAttr && !isDirectOnly(existingAttr);
   const referer = req.headers.get('referer');
   const inApp = !referer ? inAppSource(req.headers.get('user-agent')) : null;
   const attrValue = hasAttrCookie
@@ -298,7 +305,9 @@ export async function middleware(req: NextRequest) {
       ? encodeAttrCookie(buildAttribution(searchParams, referer, pathname, Date.now()))
       : inApp
         ? encodeAttrCookie(buildInAppAttribution(inApp, pathname, Date.now()))
-        : null;
+        : existingAttr || referer
+          ? null // already stamped direct, or an internal hop: nothing new to say
+          : encodeAttrCookie(buildDirectAttribution(pathname, Date.now()));
   const withAttr = (res: NextResponse): NextResponse => {
     // Backfill the readable referral flag for visitors who got merit_ref
     // before the flag existed, so the welcome offer hides for them too.
