@@ -30,8 +30,25 @@ export function track(event: string, props?: Record<string, unknown>): void {
  * flagged health domains). Every leg is guarded so a missing pixel never
  * breaks the click.
  */
+// Google Ads "Email signup (Merit site)" action, created 2026-11-29. Secondary
+// for bidding; counts one per click. Fired by every email capture surface.
+const GADS_SIGNUP_SEND_TO =
+  process.env.NEXT_PUBLIC_GADS_SIGNUP_SEND_TO || 'AW-18408760902/znzACLf-isIdEMbM_clE';
+
+/** Google Ads conversion for a confirmed email signup (popup, lander, /access). */
+export function trackSignupAds(source: string): void {
+  try {
+    if (GADS_SIGNUP_SEND_TO) {
+      gtagQueue()('event', 'conversion', { send_to: GADS_SIGNUP_SEND_TO, value: 25, currency: 'USD', signup_source: source });
+    }
+  } catch {
+    /* gtag not loaded — ignore */
+  }
+}
+
 export function trackLead(props?: Record<string, unknown>): void {
   track('lead', props);
+  trackSignupAds(String(props?.source ?? 'lead'));
   try {
     whenPixel('fbq', (fbq) => fbq('track', 'Lead', props));
   } catch {
@@ -81,7 +98,7 @@ export function trackViewContent(props: { value: number; currency?: string; [k: 
  * cart. The labels below belong to that live account.
  */
 const GADS_BEGIN_CHECKOUT_SEND_TO =
-  process.env.NEXT_PUBLIC_GADS_BEGIN_CHECKOUT_SEND_TO || 'AW-18408760902/_UpACIb5__wcEMbM_clE';
+  process.env.NEXT_PUBLIC_GADS_BEGIN_CHECKOUT_SEND_TO || 'AW-18408760902/_6p8COb6hcIdEMbM_clE';
 
 /**
  * Google Ads begin-checkout, fired from the STOREFRONT only.
@@ -116,7 +133,7 @@ export function trackBeginCheckoutAds(props: { value: number; currency?: string 
  *  the conversion action once it exists; unset means the gtag call is skipped
  *  rather than firing at a nonexistent action. */
 const GADS_ADD_TO_CART_SEND_TO =
-  process.env.NEXT_PUBLIC_GADS_ADD_TO_CART_SEND_TO || 'AW-18408760902/51jnCMGos_wcEMbM_clE';
+  process.env.NEXT_PUBLIC_GADS_ADD_TO_CART_SEND_TO || 'AW-18408760902/TeyoCLr-isIdEMbM_clE';
 
 export function trackAddToCart(props: { value: number; currency?: string; [k: string]: unknown }): void {
   const { value, currency = 'USD', ...rest } = props;

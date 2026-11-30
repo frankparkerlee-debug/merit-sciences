@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { track, identify } from '@/lib/analytics';
+import { track, identify, trackSignupAds } from '@/lib/analytics';
 import { WELCOME_CODE, WELCOME_PCT } from '@/lib/welcome-offer';
 
 export function LpEmailCapture({
@@ -43,6 +43,7 @@ export function LpEmailCapture({
       if (data.code) setCode(data.code);
       identify(trimmed);
       track('lp_subscribe', { source });
+      trackSignupAds(source);
       setStatus('done');
     } catch {
       setErr('Network error. Try again.');

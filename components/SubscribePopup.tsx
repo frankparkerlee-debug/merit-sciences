@@ -5,7 +5,7 @@ import { WELCOME_CODE, WELCOME_PCT, isReferredVisitor } from '@/lib/welcome-offe
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
-import { track, identify } from '@/lib/analytics';
+import { track, identify, trackSignupAds } from '@/lib/analytics';
 import { isVendorVisitor } from '@/lib/clickgo';
 import { CLICK_ID_KEYS } from '@/lib/attribution';
 
@@ -210,6 +210,7 @@ export function SubscribePopup() {
       // Lets the cart emails reach this subscriber if they add to cart and leave.
       rememberEmail(trimmed);
       track('subscribe', { source: 'popup' });
+      trackSignupAds('popup');
       setStatus('done');
       suppress(SUPPRESS_DAYS_DONE);
     } catch {
