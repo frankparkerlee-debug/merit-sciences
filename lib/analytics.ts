@@ -174,11 +174,10 @@ export function trackInitiateCheckout(props: { value: number; currency?: string;
 // is set to the order id so Google de-duplicates repeat page loads.
 const GADS_PURCHASE_SEND_TO =
   process.env.NEXT_PUBLIC_GADS_PURCHASE_SEND_TO || 'AW-18408760902/FqhjCID5__wcEMbM_clE';
-// Second Google Ads account (699-437-8305), so its campaigns can bid on
-// purchases too (its "Purchase" action, created 2026-10-07). Fired
-// alongside 618's, never awaited.
-const GADS_PURCHASE_SEND_TO_B =
-  process.env.NEXT_PUBLIC_GADS_PURCHASE_SEND_TO_B || 'AW-16705928231/l96QCLvz3JQdEKf4gJ4-';
+// A second Google Ads account (699-437-8305) used to receive purchases here
+// too. It was cancelled on 2026-11-29; everything runs in 618-453-1815 now.
+// The env hook stays so a future second tag needs no code change.
+const GADS_PURCHASE_SEND_TO_B = process.env.NEXT_PUBLIC_GADS_PURCHASE_SEND_TO_B || '';
 
 /**
  * How long to let the Google beacon leave the browser before the caller
