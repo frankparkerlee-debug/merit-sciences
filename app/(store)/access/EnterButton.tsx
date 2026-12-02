@@ -1,7 +1,7 @@
 'use client';
-import { WELCOME_PCT } from '@/lib/welcome-offer';
+import { WELCOME_PCT, isReferredVisitor } from '@/lib/welcome-offer';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { track, trackLead } from '@/lib/analytics';
 
@@ -25,7 +25,7 @@ import { track, trackLead } from '@/lib/analytics';
 export function EnterButton({
   href = '/',
   label = 'Enter the catalog',
-  code,
+  code: codeProp,
 }: {
   href?: string;
   label?: string;
@@ -35,6 +35,11 @@ export function EnterButton({
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState<'idle' | 'submitting' | 'error'>('idle');
   const [err, setErr] = useState('');
+  // An affiliate's visitor gets the affiliate's code at checkout, never the
+  // welcome offer: no code is stashed and the email field makes no promise.
+  const [referred, setReferred] = useState(false);
+  useEffect(() => { setReferred(isReferredVisitor()); }, []);
+  const code = referred ? undefined : codeProp;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -89,7 +94,7 @@ export function EnterButton({
         autoComplete="email"
         value={email}
         onChange={(e) => setEmail(e.target.value)}
-        placeholder={`Email for ${WELCOME_PCT}% off (optional)`}
+        placeholder={code ? `Email for ${WELCOME_PCT}% off (optional)` : 'Email for restock alerts (optional)'}
         aria-label="Email address (optional)"
         className="w-full rounded-2xl bg-white/10 border border-white/20 px-5 py-4 text-base text-cream placeholder:text-cream/40 focus:outline-none focus:border-cobalt-soft focus:ring-2 focus:ring-cobalt-soft/25 transition"
       />

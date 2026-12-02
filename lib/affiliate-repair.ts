@@ -2,7 +2,7 @@ import { prisma } from './db';
 import { commissionRateBpFor, isFirstOrderForLink } from './affiliate-plan';
 import { computeGrossProfitCommission, referringAffiliateFor } from './practitioner-commission';
 import { detectSelfPurchase } from './self-purchase';
-import { isInternalCode } from './affiliate-customer';
+import { isInternalCode, tagAffiliateCustomer } from './affiliate-customer';
 
 /* ─────────────────────────────────────────────────────────────────────────
    COMMISSION REPAIR — create an OrderCommission from a PERSISTED order.
@@ -125,6 +125,7 @@ export async function recordCommissionFromOrder(
     link = await prisma.customerAffiliateLink.create({
       data: { customerEmail: buyerEmail, paypalPayerId: order.paypalPayerId, affiliateId: affiliate.id },
     });
+    void tagAffiliateCustomer(buyerEmail);
   } else if (link.affiliateId !== affiliate.id) {
     if (isManualAssign) {
       // Admin said THIS order belongs to THIS affiliate — honor it for this

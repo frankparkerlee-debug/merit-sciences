@@ -194,6 +194,8 @@ export async function tick(now: Date = new Date()): Promise<{
         html: renderEmail(def, ctx),
         stream: 'marketing',
         unsubscribeUrl: `${SITE_URL}/practitioners/unsubscribe?token=${j.unsubToken}`,
+        // Practice onboarding is about the program, not a promotion.
+        allowAffiliateCustomer: true,
       });
       sent++;
     } catch (err) {

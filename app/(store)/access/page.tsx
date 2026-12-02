@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { WELCOME_CODE, WELCOME_PCT } from '@/lib/welcome-offer';
 import { EnterButton } from './EnterButton';
+import { HideIfReferred } from '@/components/HideIfReferred';
 
 /**
  * /access — clean-room ad gate for PAID traffic (Meta / TikTok).
@@ -75,9 +76,17 @@ export default function AccessPage() {
           <span className="text-cobalt-soft">shipped from San Antonio.</span>
         </h1>
 
-        <p className="mt-6 max-w-md text-lg leading-relaxed text-cream/70">
-          American-made and independently tested. Your first order is {WELCOME_PCT}% off.
-        </p>
+        <HideIfReferred
+          fallback={
+            <p className="mt-6 max-w-md text-lg leading-relaxed text-cream/70">
+              American-made and independently tested.
+            </p>
+          }
+        >
+          <p className="mt-6 max-w-md text-lg leading-relaxed text-cream/70">
+            American-made and independently tested. Your first order is {WELCOME_PCT}% off.
+          </p>
+        </HideIfReferred>
 
         <div className="mt-7">
           <EnterButton href="/catalog" label="Enter the catalog" code={WELCOME_CODE} />

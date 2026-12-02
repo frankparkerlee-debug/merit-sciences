@@ -38,6 +38,7 @@
  */
 
 import 'server-only';
+import { isAffiliateCustomer } from './affiliate-customer';
 import { Resend } from 'resend';
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
@@ -77,10 +78,17 @@ export type EmailPayload = {
    *  List-Unsubscribe pair Gmail and Yahoo expect from bulk senders. */
   unsubscribeUrl?: string;
   headers?: Record<string, string>;
+  /**
+   * Marketing mail never reaches an affiliate's customer (Parker, 2026-12-02):
+   * they get the affiliate's offers, not Merit's. sendEmail enforces that for
+   * every marketing-stream send. Set this only for mail that is about the
+   * program itself, not a promotion (practitioner onboarding, for example).
+   */
+  allowAffiliateCustomer?: boolean;
 };
 
 export type EmailResult =
-  | { ok: true; id: string }
+  | { ok: true; id: string; skipped?: 'affiliate-customer' }
   | { ok: false; error: string };
 
 /**
@@ -152,6 +160,21 @@ export async function sendEmail(payload: EmailPayload): Promise<EmailResult> {
   }
 
   const stream: MailStream = payload.stream ?? 'transactional';
+
+  // The list is segregated here, at the one door every marketing send goes
+  // through: an affiliate's customer gets no Merit promotion, whichever
+  // sender built the message. Reported as ok + skipped so a sender advances
+  // its own bookkeeping instead of retrying tomorrow.
+  if (stream === 'marketing' && !payload.allowAffiliateCustomer) {
+    const recipients = Array.isArray(payload.to) ? payload.to : [payload.to];
+    for (const to of recipients) {
+      if (await isAffiliateCustomer(to)) {
+        console.log(`[email] marketing send skipped, affiliate customer: ${payload.subject}`);
+        return { ok: true, id: 'skipped-affiliate-customer', skipped: 'affiliate-customer' };
+      }
+    }
+  }
+
   const headers = {
     ...(stream === 'marketing' ? listHeaders(payload.unsubscribeUrl) : {}),
     ...payload.headers,

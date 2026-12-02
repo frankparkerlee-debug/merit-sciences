@@ -7,7 +7,7 @@ import { notifyAffiliateOfSale } from './affiliate-sale-email';
 import { commissionRateBpFor } from './affiliate-plan';
 import { computeGrossProfitCommission, referringAffiliateFor } from './practitioner-commission';
 import { detectSelfPurchase } from './self-purchase';
-import { evergreenAffiliateFor, isInternalCode } from './affiliate-customer';
+import { evergreenAffiliateFor, isInternalCode, tagAffiliateCustomer } from './affiliate-customer';
 
 /**
  * Everything that must happen once a PayPal capture is COMPLETED: persist/
@@ -191,6 +191,7 @@ async function recordAffiliateCommission(paypalOrder: any): Promise<number> {
     link = await prisma.customerAffiliateLink.create({
       data: { customerEmail: buyerEmail, paypalPayerId: payerId, affiliateId: affiliate.id },
     });
+    void tagAffiliateCustomer(buyerEmail);
   } else if (link.affiliateId !== affiliate.id) {
     affiliate.id = link.affiliateId; // credit the original affiliate
   } else if (payerId && !link.paypalPayerId) {

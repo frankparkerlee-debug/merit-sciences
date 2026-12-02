@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { WELCOME_PCT } from '@/lib/welcome-offer';
+import { useEffect, useState } from 'react';
+import { WELCOME_PCT, isReferredVisitor } from '@/lib/welcome-offer';
 
 /**
  * Email capture band — feeds the existing /api/newsletter route, which
@@ -10,6 +10,9 @@ import { WELCOME_PCT } from '@/lib/welcome-offer';
  * convert.
  */
 export function CaptureBand() {
+  // An affiliate's visitor never sees Merit's first-order offer.
+  const [referred, setReferred] = useState(false);
+  useEffect(() => { setReferred(isReferredVisitor()); }, []);
   const [email, setEmail] = useState('');
   const [state, setState] = useState<'idle' | 'busy' | 'done' | 'error'>('idle');
 
@@ -29,6 +32,7 @@ export function CaptureBand() {
     }
   }
 
+  if (referred) return null;
   return (
     <section className="bg-white border-t border-ink/10">
       <div className="max-w-[760px] mx-auto px-6 py-14 lg:py-16 text-center">

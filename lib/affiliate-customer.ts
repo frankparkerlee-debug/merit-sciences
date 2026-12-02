@@ -95,6 +95,30 @@ export async function isAffiliateCustomer(email: string | null | undefined): Pro
 }
 
 /**
+ * Mark a subscriber row as an affiliate's customer, so the segregation is
+ * visible in the list itself (admin filters, exports) and not only enforced
+ * at send time. Upserts: the person may not be a subscriber yet. Best-effort.
+ */
+export async function tagAffiliateCustomer(email: string | null | undefined): Promise<void> {
+  const who = (email ?? '').trim().toLowerCase();
+  if (!who) return;
+  try {
+    const sub = await prisma.newsletterSubscriber.findUnique({ where: { email: who }, select: { id: true, tags: true } });
+    if (sub) {
+      if (!sub.tags.includes('affiliate-customer')) {
+        await prisma.newsletterSubscriber.update({ where: { id: sub.id }, data: { tags: { push: 'affiliate-customer' } } });
+      }
+    } else {
+      await prisma.newsletterSubscriber.create({
+        data: { email: who, source: 'affiliate-lock', tags: ['affiliate-customer'], isSubscribed: true },
+      });
+    }
+  } catch (err) {
+    console.error('[affiliate-customer] tag failed', err);
+  }
+}
+
+/**
  * Every affiliate customer's email, lowercase, for batch senders that pick an
  * audience in one query. Same definition as isAffiliateCustomer.
  */

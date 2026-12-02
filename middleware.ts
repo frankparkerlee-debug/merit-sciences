@@ -362,6 +362,17 @@ export async function middleware(req: NextRequest) {
     // the cookie and bounce to the clean URL; that request comes back through.
     const refSlug = (searchParams.get('ref') || '').trim().toLowerCase();
     if (!(refSlug && SLUG_RE.test(refSlug))) {
+      // The lander's copy promises the welcome offer. An affiliate's visitor
+      // (merit_ref already stamped) never sees it: they go to the store, where
+      // every offer surface checks the referral cookie.
+      if (pathname === '/' && req.cookies.get(COOKIE_NAME)) {
+        const store = req.nextUrl.clone();
+        store.protocol = 'https:';
+        store.host = 'meritsciences.com';
+        store.port = '';
+        store.pathname = '/catalog';
+        return withAttr(NextResponse.redirect(store, 307));
+      }
       if (pathname === '/' && SHOP_LANDING_PATH) {
         const landing = req.nextUrl.clone();
         landing.pathname = SHOP_LANDING_PATH;

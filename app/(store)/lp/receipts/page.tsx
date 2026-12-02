@@ -1,4 +1,5 @@
 import { LpEmailCapture } from '@/components/lp/LpEmailCapture';
+import { HideIfReferred } from '@/components/HideIfReferred';
 import { Chromatogram } from '@/app/(store)/coa/Chromatogram';
 
 export const metadata = {
@@ -59,9 +60,17 @@ export default function ReceiptsPage() {
           <div className="max-w-md">
             <LpEmailCapture source="lp-receipts" label="See the full lab library →" />
           </div>
-          <p className="text-cream/30 text-[11px] mt-4 max-w-md leading-relaxed">
-            We&rsquo;ll send you the full library — every batch, every COA — plus 10% off your first order.
-          </p>
+          <HideIfReferred
+            fallback={
+              <p className="text-cream/30 text-[11px] mt-4 max-w-md leading-relaxed">
+                We&rsquo;ll send you the full library — every batch, every COA.
+              </p>
+            }
+          >
+            <p className="text-cream/30 text-[11px] mt-4 max-w-md leading-relaxed">
+              We&rsquo;ll send you the full library — every batch, every COA — plus 10% off your first order.
+            </p>
+          </HideIfReferred>
         </div>
       </section>
 

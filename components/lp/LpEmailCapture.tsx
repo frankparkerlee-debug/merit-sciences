@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { track, identify, trackSignupAds } from '@/lib/analytics';
-import { WELCOME_CODE, WELCOME_PCT } from '@/lib/welcome-offer';
+import { WELCOME_CODE, WELCOME_PCT, isReferredVisitor } from '@/lib/welcome-offer';
 
 export function LpEmailCapture({
   source,
@@ -18,6 +18,11 @@ export function LpEmailCapture({
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState<'idle' | 'submitting' | 'done' | 'error'>('idle');
   const [code, setCode] = useState(WELCOME_CODE);
+  // An affiliate's visitor gets the affiliate's code, never the welcome offer:
+  // the label drops the discount and the thank-you shows no code.
+  const [referred, setReferred] = useState(false);
+  useEffect(() => { setReferred(isReferredVisitor()); }, []);
+  const shownLabel = referred ? 'Get access' : label;
   const [err, setErr] = useState('');
 
   const isDark = theme === 'dark';
@@ -57,14 +62,22 @@ export function LpEmailCapture({
         <p className={`font-mono text-[11px] tracking-[0.28em] uppercase mb-3 ${isDark ? 'text-cobalt-soft' : 'text-cobalt'}`}>
           — You're in
         </p>
+        {referred ? (
+          <p className={`text-lg font-bold mb-4 ${isDark ? 'text-cream' : 'text-ink'}`}>
+            Your partner&rsquo;s code applies at checkout.
+          </p>
+        ) : (
         <p className={`text-lg font-bold mb-4 ${isDark ? 'text-cream' : 'text-ink'}`}>
           Your {WELCOME_PCT}% off code:
         </p>
+        )}
+        {!referred && (
         <div className={`inline-block font-mono text-2xl font-extrabold tracking-[0.14em] px-8 py-4 rounded-2xl border border-dashed mb-5 ${
           isDark ? 'text-cream bg-white/10 border-cobalt-soft/50' : 'text-ink bg-cobalt/5 border-cobalt/30'
         }`}>
           {code}
         </div>
+        )}
         <p className={`text-sm ${isDark ? 'text-cream/50' : 'text-ink-soft'}`}>
           Emailed to you too. Use it at checkout.
         </p>
@@ -74,7 +87,7 @@ export function LpEmailCapture({
 
   return (
     <div className="w-full max-w-lg mx-auto">
-      <p className={`text-sm font-bold mb-4 ${isDark ? 'text-cream/60' : 'text-ink-soft'}`}>{label}</p>
+      <p className={`text-sm font-bold mb-4 ${isDark ? 'text-cream/60' : 'text-ink-soft'}`}>{shownLabel}</p>
       <form onSubmit={submit}>
         <div className="flex flex-col sm:flex-row gap-3">
           <input
