@@ -5,7 +5,7 @@ import { AFFILIATE_PROGRAM, NEW_AFFILIATE_PLAN } from '@/lib/affiliate';
 export const metadata = {
   title: 'Become a Merit Sciences Affiliate',
   description:
-    'Earn 40% on every new customer’s first order and 15% on every order after, for life. Your audience saves 10%. Open sign-up, monthly direct-deposit payouts, no approval queue.',
+    'Earn 15% on every new customer’s first order and 15% on every order after, for life. Your audience saves 10%. Open sign-up, monthly direct-deposit payouts, no approval queue.',
 };
 
 export default function AffiliateLandingPage() {
@@ -181,13 +181,13 @@ export default function AffiliateLandingPage() {
               <ExampleRow label="Avg order size" value="$150" highlight={false} />
               <ExampleRow label="Commission rate" value={`${NEW_AFFILIATE_PLAN.firstOrderRateBp / 100}% first · ${NEW_AFFILIATE_PLAN.repeatRateBp / 100}% after`} highlight={false} />
               <div className="my-3 border-t border-white/10" />
-              {/* 50 × $150 × 40% = $3,000. Then 30 of them (60%) reorder monthly
+              {/* 50 × $150 × 15% = $1,125. Then 30 of them (60%) reorder monthly
                   at $150 × 15% = $675 a month for eleven months = $7,425. */}
-              <ExampleRow label="Month 1 commission" value="$3,000" highlight={false} />
+              <ExampleRow label="Month 1 commission" value="$1,125" highlight={false} />
               <ExampleRow
                 label="Month 12 cumulative"
                 detail="Assuming 60% of customers reorder monthly at avg $150"
-                value="$10,400+"
+                value="$8,500+"
                 highlight={true}
               />
             </div>

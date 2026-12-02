@@ -100,13 +100,13 @@ export const AFFILIATE_PROGRAM = {
 
 /**
  * The offer for affiliates who join on or after 2026-10-02 (Parker):
- * 40% of a referred customer's FIRST order, 15% of every order that
- * customer places after it, for life. Buyer discount unchanged at 10%.
+ * 15% of a referred customer's FIRST order (was 40% until 2026-12-02,
+ * Parker), 15% of every order that customer places after it, for life. Buyer discount unchanged at 10%.
  * Written onto the Affiliate row at creation (signup route, admin invite)
  * so the roster that predates the change keeps its flat 20%.
  */
 export const NEW_AFFILIATE_PLAN = {
-  firstOrderRateBp: 4000,
+  firstOrderRateBp: 1500,
   repeatRateBp: 1500,
 } as const;
 export const NEW_AFFILIATE_PLAN_SINCE = '2026-10-02';

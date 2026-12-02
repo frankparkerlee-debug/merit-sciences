@@ -236,7 +236,7 @@ async function recordAffiliateCommission(paypalOrder: any): Promise<number> {
   if (orderTotalCents <= 0) return 0;
 
   /* Rate per the credited affiliate's plan (lib/affiliate-plan): affiliates
-     who joined on/after 2026-10-02 earn 40% on a customer's first order and
+     who joined on/after 2026-10-02 earn the plan's first-order rate (15% since 2026-12-02, 40% before) and
      15% after; the earlier roster keeps the flat 20%. `link.totalOrders` is
      the count of orders already commissioned for this customer, so 0 means
      this is the first. */

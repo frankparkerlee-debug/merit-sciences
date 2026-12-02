@@ -206,7 +206,7 @@ export async function inviteAffiliate(
     const affiliate = await prisma.affiliate.create({
       data: {
         email, name, slug, discountCode,
-        // The 2026-10-02 offer for new affiliates: 40% first order, 15% after.
+        // The offer for new affiliates (lib/affiliate NEW_AFFILIATE_PLAN): 15% first order, 15% after since 2026-12-02.
         firstOrderRateBp: NEW_AFFILIATE_PLAN.firstOrderRateBp,
         repeatRateBp: NEW_AFFILIATE_PLAN.repeatRateBp,
       },
@@ -241,7 +241,7 @@ export async function inviteAffiliate(
       h(`${firstName}, you're invited.`),
       p(
         `We'd like you in the <strong>Merit Sciences affiliate program</strong>. ` +
-          `You earn <strong>40% on a new customer's first order</strong> and <strong>15% on every ` +
+          `You earn <strong>${NEW_AFFILIATE_PLAN.firstOrderRateBp / 100}% on a new customer's first order</strong> and <strong>${NEW_AFFILIATE_PLAN.repeatRateBp / 100}% on every ` +
           `order they place after that</strong>, for life — and the people you send get 10% off ` +
           `with your code.`,
       ),

@@ -26,8 +26,8 @@ async function sendAffiliateWelcomeEmail(args: {
   const bodyHtml = [
     h(`Welcome to the program, ${firstName}.`),
     p(
-      `Your Merit affiliate account is live. You earn <strong>40% on a new customer's first order</strong> ` +
-        `and <strong>15% on every order they place after that</strong>, for as long as they keep buying. ` +
+      `Your Merit affiliate account is live. You earn <strong>${NEW_AFFILIATE_PLAN.firstOrderRateBp / 100}% on a new customer's first order</strong> ` +
+        `and <strong>${NEW_AFFILIATE_PLAN.repeatRateBp / 100}% on every order they place after that</strong>, for as long as they keep buying. ` +
         `The people you send get 10% off with your code.`,
     ),
     p(
@@ -145,7 +145,7 @@ export async function POST(req: Request) {
         socialUrl,
         audienceSize,
         pitch,
-        // The 2026-10-02 offer for new affiliates: 40% first order, 15% after.
+        // The offer for new affiliates (lib/affiliate NEW_AFFILIATE_PLAN): 15% first order, 15% after since 2026-12-02.
         firstOrderRateBp: NEW_AFFILIATE_PLAN.firstOrderRateBp,
         repeatRateBp: NEW_AFFILIATE_PLAN.repeatRateBp,
       },

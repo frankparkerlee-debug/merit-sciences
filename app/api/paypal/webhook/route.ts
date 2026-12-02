@@ -240,7 +240,7 @@ async function handleCaptureCompleted(event: any) {
   })();
   if (orderTotalCents <= 0) return;
 
-  // Rate per the credited affiliate's plan: 40% first order / 15% after for
+  // Rate per the credited affiliate's plan: first-order rate (NEW_AFFILIATE_PLAN) / 15% after for
   // affiliates who joined on/after 2026-10-02, flat 20% for the earlier
   // roster (lib/affiliate-plan). totalOrders === 0 → first order.
   const isFirstOrder = link.totalOrders === 0;
