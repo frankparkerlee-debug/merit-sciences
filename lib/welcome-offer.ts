@@ -28,9 +28,11 @@ export const WELCOME_COOKIE = 'merit_welcome';
 export const WELCOME_COOKIE_MAX_AGE = 30 * 24 * 60 * 60; // 30 days
 
 /**
- * Codes that mark a sale as OUR paid acquisition. A sale on one of these
- * overrides any ?ref= affiliate cookie: we don't pay commission on traffic we
- * already bought. Lowercase, since codes are stored and compared lowercase.
+ * Codes that mark a sale as OUR paid acquisition. Used by the legacy PayPal
+ * create-order route only. The live pricing path (lib/checkout-pricing.ts) no
+ * longer lets this code cancel an affiliate's credit: an affiliate's customer
+ * who types it gets the affiliate's code instead (Parker, 2026-12-01).
+ * Lowercase, since codes are stored and compared lowercase.
  */
 export const AD_FUNNEL_CODES: ReadonlySet<string> = new Set([WELCOME_CODE.toLowerCase()]);
 

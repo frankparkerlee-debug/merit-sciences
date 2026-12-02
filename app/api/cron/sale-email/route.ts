@@ -10,8 +10,10 @@
  *
  * Audience: every subscribed NewsletterSubscriber (people who asked for
  * email). Past buyers who never joined the list are not included. Anyone with
- * a paid order on the sale code is skipped. Dedupe: each recipient gets the
- * tag `sale-<code>-<beat>`, and recipients are selected where it is absent.
+ * a paid order on the sale code is skipped, and so is every affiliate's
+ * customer: they get the affiliate's offer, never Merit's (Parker, 2026-12-01).
+ * Dedupe: each recipient gets the tag `sale-<code>-<beat>`, and recipients are
+ * selected where it is absent.
  */
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
@@ -19,6 +21,7 @@ import { sendEmail } from '@/lib/email';
 import { unsubUrl } from '@/lib/prospect-journey';
 import { topProducts } from '@/lib/top-products';
 import { saleLaunch, saleReminder, saleFavorites, saleLastDay, type SaleData, type LineupProduct } from '@/lib/lifecycle-emails';
+import { affiliateCustomerEmails } from '@/lib/affiliate-customer';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -62,13 +65,16 @@ export async function GET(request: Request) {
     ).map((o) => o.customerEmail.trim().toLowerCase()),
   );
 
+  // Affiliates' customers are excluded from Merit's discount sends entirely.
+  const affiliateCustomers = await affiliateCustomerEmails();
+
   const where = { isSubscribed: true, NOT: { tags: { has: tag } } };
 
   if (dry) {
     const onList = await prisma.newsletterSubscriber.count({ where });
     return NextResponse.json({
       ok: true, mode: 'dry', tag, beat,
-      subscribersUnsent: onList, alreadyUsedCode: used.size,
+      subscribersUnsent: onList, alreadyUsedCode: used.size, affiliateCustomers: affiliateCustomers.size,
       subject: renderFor('preview@meritsciences.com').subject,
       products: products?.map((p) => p.title),
     });
@@ -78,7 +84,7 @@ export async function GET(request: Request) {
   let sent = 0, skipped = 0, errors = 0;
   for (const r of recipients) {
     try {
-      if (used.has(r.email.toLowerCase())) {
+      if (used.has(r.email.toLowerCase()) || affiliateCustomers.has(r.email.toLowerCase())) {
         skipped++;
       } else {
         const { subject, html, text } = renderFor(r.email);

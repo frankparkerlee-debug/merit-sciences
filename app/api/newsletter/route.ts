@@ -8,6 +8,8 @@ export const runtime = 'nodejs';
 
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://meritsciences.com').replace(/\/$/, '');
 import { WELCOME_CODE, WELCOME_PCT } from '@/lib/welcome-offer';
+import { cookies } from 'next/headers';
+import { isAffiliateCustomer } from '@/lib/affiliate-customer';
 
 /* ── Signed submission token ─────────────────────────────────────────────
    The Aug-5 gates (honeypot / Origin / rate limit) did not stop the
@@ -165,6 +167,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: 'Enter a valid email.' }, { status: 400 });
   }
 
+  // A visitor who arrived through an affiliate link (merit_ref) or who is
+  // already an affiliate's customer belongs to that affiliate: they are
+  // subscribed, tagged, and never sent Merit's welcome code.
+  let referredSlug: string | null = null;
+  try {
+    referredSlug = (await cookies()).get('merit_ref')?.value ?? null;
+  } catch { /* no request cookies */ }
+  const affiliateOwned = !!referredSlug || (await isAffiliateCustomer(email));
+
   let isNew = false;
   try {
     const existing = await prisma.newsletterSubscriber.findUnique({
@@ -185,7 +196,9 @@ export async function POST(req: Request) {
       create: {
         email,
         source,
-        tags: [`${source}-signup`, `discount-${WELCOME_PCT}`],
+        tags: affiliateOwned
+          ? [`${source}-signup`, 'affiliate-customer', ...(referredSlug ? [`referred-${referredSlug}`] : [])]
+          : [`${source}-signup`, `discount-${WELCOME_PCT}`],
         isSubscribed: true,
         dripStartedAt: new Date(), // start the nurture clock at signup
       },
@@ -199,7 +212,7 @@ export async function POST(req: Request) {
 
   // Welcome email only on the first subscribe (don't re-spam re-submits).
   // Fire-and-forget so a slow/failed send never blocks the response.
-  if (isNew) {
+  if (isNew && !affiliateOwned) {
     // Half of the subscribers who go on to buy do it within the hour, so this
     // one leads with the code and a button that applies it.
     const welcome = signupWelcome({ code: WELCOME_CODE, unsubscribeUrl: unsubUrl(email) });

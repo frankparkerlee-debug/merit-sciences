@@ -29,6 +29,7 @@ import { listProducts } from './catalog';
 import { productImage } from './product-types';
 
 import { WELCOME_CODE as DEFAULT_CODE } from './welcome-offer';
+import { isAffiliateCustomer } from './affiliate-customer';
 const DAILY_CAP = () => Math.max(1, parseInt(process.env.SEQUENCE_DAILY_CAP || '120', 10) || 120);
 
 function addDays(d: Date, n: number): Date {
@@ -147,6 +148,13 @@ export async function tickSequences(now: Date = new Date()): Promise<SequenceTic
       select: { isSubscribed: true },
     });
     if (sub && !sub.isSubscribed) {
+      await prisma.sequenceEnrollment.update({ where: { id: e.id }, data: { status: 'stopped' } });
+      skipped++;
+      continue;
+    }
+    // Every beat carries Merit's welcome code. An affiliate's customer gets
+    // the affiliate's offer, never Merit's, so the series stops for them.
+    if (await isAffiliateCustomer(e.email)) {
       await prisma.sequenceEnrollment.update({ where: { id: e.id }, data: { status: 'stopped' } });
       skipped++;
       continue;

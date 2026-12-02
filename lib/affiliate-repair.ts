@@ -2,6 +2,7 @@ import { prisma } from './db';
 import { commissionRateBpFor, isFirstOrderForLink } from './affiliate-plan';
 import { computeGrossProfitCommission, referringAffiliateFor } from './practitioner-commission';
 import { detectSelfPurchase } from './self-purchase';
+import { isInternalCode } from './affiliate-customer';
 
 /* ─────────────────────────────────────────────────────────────────────────
    COMMISSION REPAIR — create an OrderCommission from a PERSISTED order.
@@ -283,4 +284,67 @@ export async function findUncreditedOrders() {
       affiliateSlug: bySlug.get(o.affiliateId!)?.slug ?? o.affiliateId!,
       affiliateActive: bySlug.get(o.affiliateId!)?.status === 'ACTIVE',
     }));
+}
+
+/**
+ * Orders with NO affiliate on the row whose buyer is nonetheless locked to an
+ * affiliate (CustomerAffiliateLink by email), and no commission booked. These
+ * are the sales that slipped past attribution when the cookie had lapsed or
+ * the buyer typed a Merit code: BLACKFRIDAY, WELCOME15, or none at all.
+ * Employee and friends-and-family codes are left out (INTERNAL_CODES).
+ *
+ * Each one books through recordCommissionFromOrder with the linked affiliate
+ * assigned, which stamps Order.affiliateId and writes the commission at the
+ * rate the live path would have used on the order's date.
+ */
+export async function findEvergreenUncredited(since?: Date) {
+  const orders = await prisma.order.findMany({
+    where: {
+      affiliateId: null,
+      status: { in: COMMISSIONABLE as any },
+      ...(since ? { createdAt: { gte: since } } : {}),
+    },
+    select: {
+      id: true,
+      paypalOrderId: true,
+      customerEmail: true,
+      subtotalCents: true,
+      discountCents: true,
+      discountCode: true,
+      createdAt: true,
+      status: true,
+    },
+    orderBy: { createdAt: 'asc' },
+  });
+  if (orders.length === 0) return [];
+
+  const emails = [...new Set(orders.map((o) => o.customerEmail.trim().toLowerCase()))];
+  const links = await prisma.customerAffiliateLink.findMany({
+    where: { customerEmail: { in: emails } },
+    select: { customerEmail: true, affiliate: { select: { id: true, slug: true, status: true } } },
+  });
+  const linkByEmail = new Map(links.map((l) => [l.customerEmail, l.affiliate]));
+
+  const commissions = await prisma.orderCommission.findMany({
+    where: { paypalOrderId: { in: orders.map((o) => o.paypalOrderId) } },
+    select: { paypalOrderId: true },
+  });
+  const credited = new Set(commissions.map((c) => c.paypalOrderId));
+
+  return orders.flatMap((o) => {
+    const aff = linkByEmail.get(o.customerEmail.trim().toLowerCase());
+    if (!aff || credited.has(o.paypalOrderId) || isInternalCode(o.discountCode)) return [];
+    return [{
+      orderDbId: o.id,
+      paypalOrderId: o.paypalOrderId,
+      createdAt: o.createdAt,
+      customerEmail: o.customerEmail,
+      status: o.status,
+      discountCode: o.discountCode,
+      baseCents: Number(o.subtotalCents) - Number(o.discountCents),
+      affiliateId: aff.id,
+      affiliateSlug: aff.slug,
+      affiliateActive: aff.status === 'ACTIVE',
+    }];
+  });
 }

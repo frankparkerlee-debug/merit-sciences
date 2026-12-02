@@ -59,5 +59,8 @@ export async function POST(req: Request) {
     // Non-zero when the code skipped Subscribe & Save / multi-pack lines, so
     // the checkout can say so next to the applied code.
     codeIneligibleCents: priced.codeIneligibleCents,
+    // Set when a Merit promo code was replaced by the buyer's affiliate code,
+    // so the checkout can show the swap instead of a silently different code.
+    codeSwappedFrom: priced.codeSwappedFrom,
   });
 }

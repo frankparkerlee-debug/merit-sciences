@@ -7,6 +7,7 @@ import { notifyAffiliateOfSale } from './affiliate-sale-email';
 import { commissionRateBpFor } from './affiliate-plan';
 import { computeGrossProfitCommission, referringAffiliateFor } from './practitioner-commission';
 import { detectSelfPurchase } from './self-purchase';
+import { evergreenAffiliateFor, isInternalCode } from './affiliate-customer';
 
 /**
  * Everything that must happen once a PayPal capture is COMPLETED: persist/
@@ -121,7 +122,9 @@ async function recordAffiliateCommission(paypalOrder: any): Promise<number> {
   const persisted = await prisma.order.findUnique({
     where: { paypalOrderId: orderId },
     select: {
+      id: true,
       affiliateId: true,
+      discountCode: true,
       customerEmail: true,
       // Names feed the self-purchase check: an affiliate ordering under a
       // second email is still identifiable by who the parcel is addressed to.
@@ -155,7 +158,25 @@ async function recordAffiliateCommission(paypalOrder: any): Promise<number> {
     attribution.p ?? persisted?.practitionerApplicationId ?? null,
   ).catch(() => null);
 
-  const affiliateId = attribution.a ?? persisted?.affiliateId ?? practitionerReferrer ?? null;
+  let affiliateId = attribution.a ?? persisted?.affiliateId ?? practitionerReferrer ?? null;
+
+  /* 4. The customer's evergreen lock. A buyer an affiliate brought in earlier
+        who comes back with no cookie and a Merit code (or none) is still that
+        affiliate's customer: priceCart resolves this at intent time when it
+        has the email, and this is the same rule applied once more where the
+        money lands, so a miss upstream cannot cost the affiliate the sale.
+        Employee and friends-and-family codes are Merit's own and earn nothing. */
+  if (!affiliateId && !isInternalCode(persisted?.discountCode)) {
+    const ever = await evergreenAffiliateFor(buyerEmail);
+    if (ever) {
+      affiliateId = ever.id;
+      if (persisted?.id) {
+        await prisma.order
+          .update({ where: { id: persisted.id }, data: { affiliateId: ever.id } })
+          .catch((err) => console.error('[affiliate] evergreen stamp failed', err));
+      }
+    }
+  }
   if (!affiliateId) return 0;
 
   const affiliate = await prisma.affiliate.findUnique({

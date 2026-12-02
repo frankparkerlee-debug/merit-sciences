@@ -82,10 +82,12 @@ export const AFFILIATE_PROGRAM = {
     { name: 'Partner', commissionPct: 20, minOrders: 0, maxOrders: null as number | null },
   ],
   // The referral cookie follows the visitor for 30 days (the live value is
-  // COOKIE_MAX_AGE_SECONDS in middleware.ts; keep the two in step). The only
-  // thing that overrides affiliate attribution is Merit's own paid traffic:
-  // a sale on the ad-funnel code (AD_FUNNEL_CODES in lib/welcome-offer.ts)
-  // pays no commission.
+  // COOKIE_MAX_AGE_SECONDS in middleware.ts; keep the two in step). After
+  // that, the customer's evergreen lock (CustomerAffiliateLink, read by
+  // lib/affiliate-customer.ts) still credits the affiliate on every order,
+  // whatever code the buyer types. Since 2026-12-01 a Merit promo code typed
+  // by an affiliate's customer is swapped for the affiliate's code; the old
+  // rule that WELCOME15 cancelled affiliate credit is gone.
   cookieWindowDays: 30,
   // Payout minimum. $75 since 2026-10-02 (Parker), was $50. The env var
   // PAYOUT_MIN_USD on Render overrides this at runtime (lib/affiliate-payouts).

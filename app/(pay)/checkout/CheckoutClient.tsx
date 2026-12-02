@@ -117,6 +117,9 @@ export function CheckoutClient({
 
   const [discountCode, setDiscountCode] = useState('');
   const [appliedCode, setAppliedCode] = useState<string | null>(null);
+  // The Merit promo code the server replaced with the buyer's affiliate code,
+  // so the checkout can say why a different code is showing.
+  const [codeSwappedFrom, setCodeSwappedFrom] = useState<string | null>(null);
   // Server-authoritative discount + shipping + total amounts. Set when a
   // code is applied via /api/paypal/create-order. Kept here so the cart
   // summary shows what the SERVER calculated (could be FIXED_AMOUNT,
@@ -181,7 +184,7 @@ export function CheckoutClient({
   // Apply a discount/affiliate code. `silent` suppresses errors for the
   // auto-applied referral code (the buyer didn't type it, so a failure
   // shouldn't surface as an error).
-  async function applyCode(rawCode: string, opts?: { silent?: boolean }) {
+  async function applyCode(rawCode: string, opts?: { silent?: boolean; keepSwapNotice?: boolean }) {
     const code = rawCode.trim();
     if (!code) return;
     if (!opts?.silent) setCodeError(null);
@@ -197,7 +200,14 @@ export function CheckoutClient({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
-        body: JSON.stringify({ lines, discountCode: code, clickGoId: checkoutClickGoId() }),
+        // The email lets the server recognise a customer locked to an
+        // affiliate (no cookie needed) and swap a Merit code for theirs.
+        body: JSON.stringify({
+          lines,
+          discountCode: code,
+          clickGoId: checkoutClickGoId(),
+          buyerEmail: formRef.current.email || undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -216,7 +226,15 @@ export function CheckoutClient({
         discount_usd: Number(data.discountCents ?? 0) / 100,
         auto: !!opts?.silent,
       });
-      setAppliedCode(code.toUpperCase());
+      // The server decides which code applies: an affiliate's customer who
+      // types a Merit promo code gets the affiliate's code instead, and the
+      // notice below explains the swap. A swap that left no code to show
+      // (affiliate codes do not stack on pack pricing) still reports it.
+      const serverCode = typeof data.discountCode === 'string' && data.discountCode ? data.discountCode.toUpperCase() : null;
+      const swappedFrom = typeof data.codeSwappedFrom === 'string' && data.codeSwappedFrom ? data.codeSwappedFrom : null;
+      setAppliedCode(serverCode ?? (swappedFrom ? null : code.toUpperCase()));
+      if (swappedFrom) setCodeSwappedFrom(swappedFrom);
+      else if (!opts?.keepSwapNotice) setCodeSwappedFrom(null);
       // Capture the server-authoritative pricing. The cart summary uses
       // these so what the buyer sees matches what PayPal will charge.
       setAppliedAmounts({
@@ -364,9 +382,27 @@ export function CheckoutClient({
     }
     if (subtotalCents === lastPricedSubtotalRef.current) return;
     lastPricedSubtotalRef.current = subtotalCents;
-    applyCode(appliedCode, { silent: true });
+    applyCode(appliedCode, { silent: true, keepSwapNotice: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subtotalCents, appliedCode, lines.length]);
+
+  // Re-quote once the buyer's email is known. A customer locked to an
+  // affiliate by an earlier order carries no cookie, so the code they applied
+  // before typing their email may be a Merit promo the server will swap for
+  // the affiliate's code at payment. Quoting again here shows the swap on the
+  // page instead of at the charge. Debounced; only on a plausible address.
+  const lastQuotedEmailRef = useRef('');
+  useEffect(() => {
+    const email = form.email.trim().toLowerCase();
+    if (!appliedCode || lines.length === 0) return;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email) || email === lastQuotedEmailRef.current) return;
+    const t = setTimeout(() => {
+      lastQuotedEmailRef.current = email;
+      applyCode(appliedCode, { silent: true, keepSwapNotice: true });
+    }, 700);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.email, appliedCode, lines.length]);
 
   // Funnel: begin checkout. Fires once when the cart has hydrated with items.
   const beganCheckoutRef = useRef(false);
@@ -407,6 +443,7 @@ export function CheckoutClient({
 
   function handleRemoveCode() {
     track('checkout_code_removed', { code: appliedCode ?? '' });
+    setCodeSwappedFrom(null);
     setAppliedCode(null);
     setAppliedAmounts(null);
     setCodeError(null);
@@ -819,6 +856,12 @@ export function CheckoutClient({
                     Remove
                   </button>
                 </div>
+                {codeSwappedFrom && (
+                  <p className="mt-1.5 text-[11px] leading-snug text-ink-muted">
+                    <strong className="font-mono">{codeSwappedFrom}</strong> was replaced. You were referred by one of
+                    our partners, so your order uses their code, and they are credited for it.
+                  </p>
+                )}
                 {(appliedAmounts?.codeIneligibleCents ?? 0) > 0 && (
                   <p className="mt-1.5 text-[11px] leading-snug text-ink-muted">
                     Applied to full-price items only. Subscribe &amp; Save and multi-pack items already include
@@ -827,7 +870,14 @@ export function CheckoutClient({
                 )}
               </div>
             ) : (
-              <form onSubmit={handleApplyCode} className="flex gap-2">
+              <form onSubmit={handleApplyCode} className="flex flex-wrap gap-2">
+                {codeSwappedFrom && (
+                  <p className="w-full text-[11px] leading-snug text-ink-muted">
+                    <strong className="font-mono">{codeSwappedFrom}</strong> was not applied. You were referred by one of
+                    our partners, and their offer does not stack on Subscribe &amp; Save or multi-pack pricing. Your
+                    partner is still credited for this order.
+                  </p>
+                )}
                 <input
                   type="text"
                   value={discountCode}

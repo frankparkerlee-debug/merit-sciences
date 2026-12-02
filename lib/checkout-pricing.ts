@@ -17,7 +17,7 @@ import { prisma } from './db';
 import { validateDiscountCode } from './discount';
 import { getPricingContext, priceFor } from './pricing';
 import { STACK_TEMPLATES } from './catalog-meta';
-import { AD_FUNNEL_CODES } from './welcome-offer';
+import { evergreenAffiliateFor, isInternalCode } from './affiliate-customer';
 import { resolveHandles } from './handle-aliases';
 import { productDisplayName } from './product-types';
 import { normalizeClickGoId, VENDOR_TEST_CODES } from './clickgo';
@@ -26,6 +26,8 @@ export const FREE_SHIPPING_CENTS_THRESHOLD = 30_000; // $300
 export const FLAT_SHIPPING_CENTS = 999; // $9.99
 
 // Ad-funnel codes live in lib/welcome-offer.ts, with the offer they belong to.
+// They no longer override attribution here: an affiliate's customer who types
+// WELCOME15 has it swapped for the affiliate's code (see priceCart).
 export { AD_FUNNEL_CODES } from './welcome-offer';
 
 /**
@@ -102,7 +104,9 @@ export type PricedCart = {
   discountCode: string | null;
   affiliateId: string | null;
   affiliateSlug: string | null;
-  attributionVia: 'discount_code' | 'cookie' | null;
+  /** How the affiliate was found: their code typed, the referral cookie, or the
+   *  customer's evergreen lock from an earlier commissioned order. */
+  attributionVia: 'discount_code' | 'cookie' | 'evergreen' | null;
   /** Approved practitioner whose session priced this cart, if any. */
   practitionerApplicationId: string | null;
   /**
@@ -112,6 +116,11 @@ export type PricedCart = {
    * wonder why the number is smaller than the code promised.
    */
   codeIneligibleCents: number;
+  /**
+   * The Merit promo code the buyer typed that was replaced by their affiliate's
+   * code (uppercase), or null. Affiliate customers get the affiliate's offer.
+   */
+  codeSwappedFrom: string | null;
 };
 
 export type PriceCartError = { error: string; field?: string; status: number };
@@ -311,6 +320,58 @@ export async function priceCart(args: {
 
   const subtotalCents = lines.reduce((sum, l) => sum + l.unitCents * l.qty, 0);
 
+  // ── Who does this buyer belong to? ─────────────────────────────────────
+  // Resolved BEFORE the code, because it decides what the code may be.
+  //   cookie    `merit_ref` from an affiliate link, this visit (30 days)
+  //   evergreen the customer's lock from an earlier commissioned order
+  // A typed affiliate code (below) still beats both: the affiliate whose code
+  // the buyer typed is the one they meant. A vendor (BHS) click credits no
+  // Merit affiliate at all.
+  let referrer: { id: string; slug: string; discountCode: string; via: 'cookie' | 'evergreen' } | null = null;
+  if (!vendorClick) {
+    const cookieSlug = (await cookies()).get('merit_ref')?.value ?? null;
+    if (cookieSlug) {
+      const aff = await prisma.affiliate.findUnique({
+        where: { slug: cookieSlug },
+        select: { id: true, slug: true, status: true, discountCode: true },
+      });
+      if (aff && aff.status === 'ACTIVE' && aff.discountCode) {
+        referrer = { id: aff.id, slug: aff.slug, discountCode: aff.discountCode.toLowerCase(), via: 'cookie' };
+      }
+    }
+    if (!referrer && args.buyerEmail) {
+      const ever = await evergreenAffiliateFor(args.buyerEmail);
+      if (ever) referrer = { ...ever, via: 'evergreen' };
+    }
+  }
+
+  // ── Which code applies ─────────────────────────────────────────────────
+  // An affiliate's customer gets the affiliate's offer, never Merit's: a house
+  // promo code (BLACKFRIDAY, WELCOME15, a loyalty thank-you) typed by a
+  // referred or locked buyer is swapped for the affiliate's own code, and the
+  // checkout says so. Before this, WELCOME15 typed by a referred buyer took
+  // the 15% AND, as an "ad funnel" code, cancelled the affiliate's credit;
+  // BLACKFRIDAY typed by a customer whose cookie had lapsed credited nobody.
+  // Employee and friends-and-family codes are Merit's own people and are
+  // left alone (INTERNAL_CODES).
+  let effectiveCodeInput = discountCodeInput;
+  let codeSwappedFrom: string | null = null;
+  if (discountCodeInput && referrer && !isInternalCode(discountCodeInput)) {
+    const typed = discountCodeInput.toLowerCase();
+    if (typed !== referrer.discountCode) {
+      const typedAffiliate = await prisma.affiliate.findUnique({
+        where: { discountCode: typed },
+        select: { id: true },
+      });
+      // Another affiliate's code stays: the buyer chose them. Anything else
+      // that is not an affiliate code is a Merit offer, and is replaced.
+      if (!typedAffiliate) {
+        codeSwappedFrom = discountCodeInput.toUpperCase();
+        effectiveCodeInput = referrer.discountCode;
+      }
+    }
+  }
+
   // ── Discount-eligible subtotal ─────────────────────────────────────────
   // Supply-line products (collagen dressings, compression, wound care) are
   // NEVER discountable, and the discount is computed against the peptide
@@ -333,8 +394,8 @@ export async function priceCart(args: {
   //
   // A sale code (SALE_CODES) replaces that rule with its own: its percent
   // covers every one-time line including multi-packs, and Subscribe lines get
-  // a smaller extra percent instead.
-  const sale = SALE_CODES[discountCodeInput.toLowerCase()] ?? null;
+  // a smaller extra percent instead. Judged on the code that actually applies.
+  const sale = SALE_CODES[effectiveCodeInput.toLowerCase()] ?? null;
   const isSupply = (l: CartLineIn) => l.handle.startsWith('supply:');
   const codeEligible = (l: CartLineIn) =>
     !isSupply(l) && (sale ? !isSubscribeLine(l.bundleLabel) : !hasTierDiscount(l.bundleLabel));
@@ -356,65 +417,72 @@ export async function priceCart(args: {
   let discountCode: string | null = null;
   let discountCents = 0;
   let freeShipping = false;
-  let attributionVia: 'discount_code' | 'cookie' | null = null;
+  let attributionVia: PricedCart['attributionVia'] = null;
 
-  if (discountCodeInput) {
+  if (effectiveCodeInput) {
     if (discountableCents <= 0 && saleSubscribeCents <= 0) {
-      return {
-        error:
-          codeIneligibleCents > 0
-            ? 'This code cannot be combined with Subscribe & Save or multi-pack pricing, which already include a discount. Switch those items to one-time, single pricing to use the code.'
-            : 'Discount codes cannot be applied to clinical supply orders.',
-        field: 'discountCode',
-        status: 400,
-      };
+      if (codeSwappedFrom) {
+        // The affiliate's code does not stack on pack or subscription pricing.
+        // The buyer did not type this code, so it is not an error: the cart
+        // keeps its pack prices, the affiliate keeps the sale, and the
+        // checkout explains why no code is showing.
+        effectiveCodeInput = '';
+      } else {
+        return {
+          error:
+            codeIneligibleCents > 0
+              ? 'This code cannot be combined with Subscribe & Save or multi-pack pricing, which already include a discount. Switch those items to one-time, single pricing to use the code.'
+              : 'Discount codes cannot be applied to clinical supply orders.',
+          field: 'discountCode',
+          status: 400,
+        };
+      }
     }
+  }
+
+  if (effectiveCodeInput) {
     const cartQuantity = lines
       .filter(codeEligible)
       .reduce((sum, l) => sum + l.qty, 0);
     // Validated against the DISCOUNTABLE subtotal, not the cart total — a
     // minimum-spend code must not be unlocked by supply lines it can't apply to.
-    const v = await validateDiscountCode(discountCodeInput, {
+    const v = await validateDiscountCode(effectiveCodeInput, {
       subtotalCents: discountableCents > 0 ? discountableCents : saleSubscribeCents,
       buyerEmail: args.buyerEmail ?? null,
       shipping: args.shipping ?? null,
       cartQuantity,
     });
-    if (!v.ok) return { error: v.error, field: 'discountCode', status: 400 };
-    discountCode = v.code;
-    // Clamped: a fixed-amount code must never eat into the supply lines.
-    discountCents = discountableCents > 0 ? Math.min(v.discountCents, discountableCents) : 0;
-    // Sale codes: Subscribe lines take the smaller extra percent instead.
-    if (sale) discountCents += Math.floor((saleSubscribeCents * sale.subscribeExtraPct) / 100);
-    freeShipping = v.freeShipping;
-    if (v.source === 'affiliate') {
-      // Affiliate codes carry their own attribution — this wins over ?ref=.
-      affiliateId = v.affiliateId;
-      affiliateSlug = v.affiliateSlug;
-      attributionVia = 'discount_code';
+    if (!v.ok) {
+      // A swapped-in affiliate code that fails validation (affiliate suspended
+      // between lookup and here) is not the buyer's problem: fall back to no
+      // code rather than an error about a code they never typed.
+      if (!codeSwappedFrom) return { error: v.error, field: 'discountCode', status: 400 };
+    } else {
+      discountCode = v.code;
+      // Clamped: a fixed-amount code must never eat into the supply lines.
+      discountCents = discountableCents > 0 ? Math.min(v.discountCents, discountableCents) : 0;
+      // Sale codes: Subscribe lines take the smaller extra percent instead.
+      if (sale) discountCents += Math.floor((saleSubscribeCents * sale.subscribeExtraPct) / 100);
+      freeShipping = v.freeShipping;
+      if (v.source === 'affiliate') {
+        // Affiliate codes carry their own attribution — this wins over the
+        // cookie and the evergreen lock.
+        affiliateId = v.affiliateId;
+        affiliateSlug = v.affiliateSlug;
+        attributionVia = 'discount_code';
+      }
+      // Manual codes apply the discount but carry no affiliate: a buyer who
+      // typed an internal (employee / F&F) code is one of Merit's own and
+      // credits nobody, even when their email is locked to an affiliate.
     }
-    // Manual codes apply the discount but carry no affiliate, so we fall
-    // through to the cookie check — a buyer referred via ?ref= who then uses a
-    // general promo STILL credits their referrer.
   }
 
-  const adOverride = !!discountCode && AD_FUNNEL_CODES.has(discountCode.toLowerCase());
-
-  if (!affiliateId && !adOverride && !vendorClick) {
-    const cookieSlug = (await cookies()).get('merit_ref')?.value ?? null;
-    if (cookieSlug) {
-      const aff = await prisma.affiliate.findUnique({
-        where: { slug: cookieSlug },
-        select: { id: true, slug: true, status: true },
-      });
-      if (aff && aff.status === 'ACTIVE') {
-        affiliateId = aff.id;
-        affiliateSlug = aff.slug;
-        attributionVia = 'cookie';
-        // Cookie credits the affiliate but applies no extra discount — only a
-        // typed affiliate code gives the buyer the 10% off.
-      }
-    }
+  if (!affiliateId && referrer && !isInternalCode(discountCode)) {
+    affiliateId = referrer.id;
+    affiliateSlug = referrer.slug;
+    attributionVia = referrer.via;
+    // The cookie or lock credits the affiliate; only the affiliate's code
+    // (typed, or swapped in above) gives the buyer the 10% off.
   }
 
   const shippingCents = freeShipping
@@ -435,5 +503,6 @@ export async function priceCart(args: {
     attributionVia,
     practitionerApplicationId: practitionerSession?.applicationId ?? null,
     codeIneligibleCents,
+    codeSwappedFrom,
   };
 }

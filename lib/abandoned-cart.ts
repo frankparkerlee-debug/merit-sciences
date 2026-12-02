@@ -5,6 +5,7 @@ import { unsubUrl } from './prospect-journey';
 import { priceCart } from '@/lib/checkout-pricing';
 import { WELCOME_CODE, WELCOME_PCT } from '@/lib/welcome-offer';
 import { loyaltyCodeFor } from '@/lib/loyalty-offer';
+import { isAffiliateCustomer } from '@/lib/affiliate-customer';
 import { cartSaved, cartNext, cartLastNote, type CartData, type CartOffer } from '@/lib/lifecycle-emails';
 
 /**
@@ -228,8 +229,10 @@ export async function buildCartEmailData(
   const lines = sanitize(cart.lines);
 
   // One code per order: a cart that already carries a code gets no second offer.
+  // An affiliate's customer (locked by an earlier order, cookie or not) gets no
+  // Merit offer either; checkout would swap it for the affiliate's code anyway.
   let offer: CartOffer | null = null;
-  if (!cart.referralCode) {
+  if (!cart.referralCode && !(await isAffiliateCustomer(cart.email))) {
     const sale = await liveSale(now);
     if (sale) {
       const savingsCents = await savingsFor(lines, sale.code, cart.email);

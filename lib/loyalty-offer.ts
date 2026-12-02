@@ -1,6 +1,7 @@
 import 'server-only';
 import crypto from 'crypto';
 import { prisma } from './db';
+import { isAffiliateCustomer } from './affiliate-customer';
 
 /**
  * The thank-you code a customer gets when an order is delivered.
@@ -30,6 +31,9 @@ export async function loyaltyCodeFor(email: string, opts: { create: boolean }): 
   const who = email.trim().toLowerCase();
   if (!who) return null;
   try {
+    // An affiliate's customer gets the affiliate's offer, never Merit's: no
+    // thank-you code is issued or shown to them (Parker, 2026-12-01).
+    if (await isAffiliateCustomer(who)) return null;
     const now = new Date();
     const live = await prisma.discount.findMany({
       where: { customerEmail: who, title: TITLE, status: 'ACTIVE', endsAt: { gt: now } },
