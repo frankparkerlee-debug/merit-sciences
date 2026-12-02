@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useCart } from '@/lib/cart';
 import { money, productDisplayName, type Product } from '@/lib/product-types';
 import { track, trackAddToCart, trackViewContent } from '@/lib/analytics';
-import { WELCOME_CODE, WELCOME_PCT } from '@/lib/welcome-offer';
+import { WELCOME_CODE, WELCOME_PCT, isReferredVisitor } from '@/lib/welcome-offer';
 import { StickyCta } from '../../lp-shop/StickyCta';
 
 type Pack = { label: string; vials: number; priceCents: number };
@@ -28,6 +28,10 @@ export function BuyBox({ product, packs, slug, freeShippingCents, flatShippingCe
   const add = useCart((s) => s.add);
   const [idx, setIdx] = useState(0);
   const [going, setGoing] = useState(false);
+  // An affiliate's visitor gets the affiliate's code at checkout, never the
+  // welcome offer, so the line promising it is not shown to them.
+  const [referred, setReferred] = useState(false);
+  useEffect(() => { setReferred(isReferredVisitor()); }, []);
   const selected = packs[idx] ?? packs[0];
   const perVial = selected.vials > 0 ? Math.round(selected.priceCents / selected.vials) : selected.priceCents;
   const single = packs[0];
@@ -138,9 +142,11 @@ export function BuyBox({ product, packs, slug, freeShippingCents, flatShippingCe
           {button}
         </div>
         <p className="mt-2.5 text-[12px] text-ink-muted">Visa, Mastercard, American Express, Discover, PayPal. Secure checkout.</p>
-        <p className="mt-1 text-[13px] text-ink-soft">
-          <span className="font-mono text-ink">{WELCOME_CODE}</span>: {WELCOME_PCT}% off your first order, applied at checkout.
-        </p>
+        {!referred && (
+          <p className="mt-1 text-[13px] text-ink-soft">
+            <span className="font-mono text-ink">{WELCOME_CODE}</span>: {WELCOME_PCT}% off your first order, applied at checkout.
+          </p>
+        )}
       </div>
 
       <StickyCta sentinelId="buy-cta">

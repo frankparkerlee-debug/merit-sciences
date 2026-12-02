@@ -66,10 +66,13 @@ export async function evergreenAffiliateFor(email: string | null | undefined): P
 }
 
 /**
- * True when this email is an affiliate's customer: locked by a commission, or
+ * True when this email belongs to an affiliate: locked by a commission,
  * attributed to an affiliate on any paid order (the lock is written at
- * commission time, so an order whose commission never booked still counts).
- * Used to keep Merit's discount emails away from affiliates' customers.
+ * commission time, so an order whose commission never booked still counts),
+ * or signed up to the list while carrying an affiliate's referral cookie
+ * (tagged `affiliate-customer` / `referred-<slug>` by the newsletter route,
+ * before any purchase). Used to keep Merit's discount emails away from
+ * affiliates' customers and prospects.
  */
 export async function isAffiliateCustomer(email: string | null | undefined): Promise<boolean> {
   const who = (email ?? '').trim().toLowerCase();
@@ -81,7 +84,9 @@ export async function isAffiliateCustomer(email: string | null | undefined): Pro
       where: { customerEmail: { equals: who, mode: 'insensitive' }, affiliateId: { not: null }, status: { not: 'PENDING_PAYMENT' } },
       select: { id: true },
     });
-    return !!order;
+    if (order) return true;
+    const sub = await prisma.newsletterSubscriber.findUnique({ where: { email: who }, select: { tags: true } });
+    return !!sub?.tags?.some((t) => t === 'affiliate-customer' || t.startsWith('referred-'));
   } catch (err) {
     console.error('[affiliate-customer] lookup failed', err);
     // Fail closed for marketing: an email we cannot classify gets no discount send.
@@ -102,8 +107,17 @@ export async function affiliateCustomerEmails(): Promise<Set<string>> {
       distinct: ['customerEmail'],
     }),
   ]);
+  // The newsletter route tags every referred signup `affiliate-customer`
+  // (alongside `referred-<slug>`), so one array match covers them.
+  const referredSubs = await prisma.newsletterSubscriber.findMany({
+    where: { tags: { has: 'affiliate-customer' } },
+    select: { email: true, tags: true },
+  });
   const out = new Set<string>();
   for (const l of links) out.add(l.customerEmail.trim().toLowerCase());
   for (const o of orders) out.add(o.customerEmail.trim().toLowerCase());
+  for (const s of referredSubs) {
+    if (s.tags.some((t) => t === 'affiliate-customer' || t.startsWith('referred-'))) out.add(s.email.trim().toLowerCase());
+  }
   return out;
 }

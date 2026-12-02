@@ -21,6 +21,7 @@ import { topProducts } from './top-products';
 
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://meritsciences.com').replace(/\/$/, '');
 import { WELCOME_CODE as CODE } from './welcome-offer';
+import { isAffiliateCustomer } from './affiliate-customer';
 // Sign unsubscribe tokens with an existing server secret (never exposed).
 const UNSUB_SECRET = process.env.UNSUB_SECRET || process.env.CRON_SECRET || 'merit-unsub-fallback';
 
@@ -223,6 +224,13 @@ export async function tickProspects(now: Date = new Date()): Promise<{
     // Suppress anyone who has already purchased on the storefront.
     const bought = await prisma.customer.findUnique({ where: { email: s.email }, select: { id: true } });
     if (bought) {
+      skipped++;
+      continue;
+    }
+    // Every beat carries Merit's welcome code. Anyone an affiliate referred,
+    // customer or not yet, gets the affiliate's offer instead: mark them done.
+    if (await isAffiliateCustomer(s.email)) {
+      await prisma.newsletterSubscriber.update({ where: { id: s.id }, data: { lastSentKey: LAST_KEY, lastSentAt: s.lastSentAt ?? now } });
       skipped++;
       continue;
     }
