@@ -145,7 +145,7 @@ export async function POST(req: Request) {
         socialUrl,
         audienceSize,
         pitch,
-        // The offer for new affiliates (lib/affiliate NEW_AFFILIATE_PLAN): 15% first order, 15% after since 2026-12-02.
+        // The offer for new affiliates (lib/affiliate NEW_AFFILIATE_PLAN): 20% first order, 15% after since 2026-12-02.
         firstOrderRateBp: NEW_AFFILIATE_PLAN.firstOrderRateBp,
         repeatRateBp: NEW_AFFILIATE_PLAN.repeatRateBp,
       },

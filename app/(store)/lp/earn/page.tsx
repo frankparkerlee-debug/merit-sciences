@@ -11,7 +11,7 @@ export const metadata = {
 // Sells the affiliate OPPORTUNITY only: zero molecule names, zero product or
 // health claims. The signup form is embedded so the whole funnel stays clean.
 const D = AFFILIATE_PROGRAM.buyerDiscountPct;
-const FIRST = NEW_AFFILIATE_PLAN.firstOrderRateBp / 100; // 15
+const FIRST = NEW_AFFILIATE_PLAN.firstOrderRateBp / 100; // 20
 const REPEAT = NEW_AFFILIATE_PLAN.repeatRateBp / 100; // 15
 
 export default function EarnPage() {
@@ -107,9 +107,9 @@ export default function EarnPage() {
             <Row l="Avg order" v="$150" />
             <Row l="Commission" v={`${FIRST}% first · ${REPEAT}% after`} />
             <div className="my-3 border-t border-white/10" />
-            {/* 50 × $150 × 15% = $1,125; then 30 reorders × $150 × 15% = $675/month × 11 = $7,425. */}
-            <Row l="Month 1 commission" v="$1,125" />
-            <Row l="Month 12 cumulative" v="$8,500+" hi sub="If 60% reorder monthly" />
+            {/* 50 × $150 × 20% = $1,500; then 30 reorders × $150 × 15% = $675/month × 11 = $7,425. */}
+            <Row l="Month 1 commission" v="$1,500" />
+            <Row l="Month 12 cumulative" v="$8,900+" hi sub="If 60% reorder monthly" />
           </div>
         </div>
         <div className="max-w-[1100px] mx-auto px-5 sm:px-6 lg:px-12 pb-8">

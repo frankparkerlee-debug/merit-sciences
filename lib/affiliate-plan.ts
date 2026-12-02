@@ -1,6 +1,12 @@
 import 'server-only';
 import { prisma } from './db';
-import { planRateBp, tierForOrderCount, type AffiliatePlan } from './affiliate';
+import {
+  planRateBp,
+  tierForOrderCount,
+  FIRST_ORDER_RATE_CUTOVER,
+  FIRST_ORDER_RATE_BEFORE_CUTOVER_BP,
+  type AffiliatePlan,
+} from './affiliate';
 
 /**
  * Resolves the commission rate for one order, honouring the affiliate's
@@ -29,7 +35,14 @@ export async function commissionRateBpFor(
 ): Promise<number> {
   const plan = await getAffiliatePlan(affiliateId);
   const split = planRateBp(plan, opts.isFirstOrder);
-  if (split != null) return split;
+  if (split != null) {
+    // A first order placed before the 2026-12-02 cutover earns the 40% that
+    // was promised then, even when it is booked late (Parker, 2026-12-02).
+    if (opts.isFirstOrder && opts.asOf && opts.asOf < FIRST_ORDER_RATE_CUTOVER) {
+      return FIRST_ORDER_RATE_BEFORE_CUTOVER_BP;
+    }
+    return split;
+  }
 
   const asOf = opts.asOf ?? new Date();
   const since = new Date(asOf.getTime() - 30 * 24 * 60 * 60 * 1000);

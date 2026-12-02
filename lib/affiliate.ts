@@ -100,16 +100,27 @@ export const AFFILIATE_PROGRAM = {
 
 /**
  * The offer for affiliates who join on or after 2026-10-02 (Parker):
- * 15% of a referred customer's FIRST order (was 40% until 2026-12-02,
- * Parker), 15% of every order that customer places after it, for life. Buyer discount unchanged at 10%.
+ * 20% of a referred customer's FIRST order (was 40% until 2026-12-02,
+ * Parker; FIRST_ORDER_RATE_BEFORE_CUTOVER keeps the old rate for orders
+ * placed before then), 15% of every order that customer places after it,
+ * for life. Buyer discount unchanged at 10%.
  * Written onto the Affiliate row at creation (signup route, admin invite)
  * so the roster that predates the change keeps its flat 20%.
  */
 export const NEW_AFFILIATE_PLAN = {
-  firstOrderRateBp: 1500,
+  firstOrderRateBp: 2000,
   repeatRateBp: 1500,
 } as const;
 export const NEW_AFFILIATE_PLAN_SINCE = '2026-10-02';
+
+/**
+ * The first-order rate was 40% from 2026-10-02 until 2026-12-02. A first order
+ * placed before the cutover earns the rate promised at the time, however late
+ * it is booked (a repair, a delayed capture). Orders from the cutover on earn
+ * the plan's current rate.
+ */
+export const FIRST_ORDER_RATE_CUTOVER = new Date('2026-12-02T00:00:00-06:00');
+export const FIRST_ORDER_RATE_BEFORE_CUTOVER_BP = 4000;
 
 export type AffiliatePlan = {
   firstOrderRateBp: number | null;
